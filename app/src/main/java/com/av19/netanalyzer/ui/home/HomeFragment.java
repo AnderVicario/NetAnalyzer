@@ -6,19 +6,29 @@ import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.AnimatorSet;
 import android.animation.ObjectAnimator;
+import android.animation.ValueAnimator;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.animation.AccelerateDecelerateInterpolator;
-import android.widget.EditText;
+import android.view.animation.DecelerateInterpolator;
+import android.view.animation.OvershootInterpolator;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageButton;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
@@ -28,6 +38,7 @@ import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
 
 import com.av19.netanalyzer.R;
+import com.av19.netanalyzer.data.DeviceInfo;
 import com.av19.netanalyzer.data.NetworkInfo;
 import com.av19.netanalyzer.data.ScanRecord;
 import com.av19.netanalyzer.data.ScanState;
@@ -43,18 +54,30 @@ import com.google.gson.GsonBuilder;
 
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 public class HomeFragment extends Fragment implements ImportConfigDialogFragment.ImportListener {
 
     private ScanViewModel viewModel;
     private boolean isScanning = false;
-    private AnimatorSet rippleSet;
+    private AnimatorSet buttonBreathAnimator;
+    private AnimatorSet buttonTapAnimator;
+    private int lastBlipDeviceCount = 0;
 
-    private View ring1, ring2, ring3;
+    private ScanRadarView scanRadarView;
     private MaterialButton btnScan;
-    private TextView tvStatus;
+    private View scanProgressPanel;
+    private TextView tvPhaseLabel;
+    private TextView tvProgressCounter;
+    private ScanProgressBar scanProgressBar;
+    private HorizontalScrollView scrollMethodBadges;
+    private LinearLayout methodBadgesContainer;
+    private TextView tvPortScanDetail;
+    private final Map<String, TextView> methodBadgeViews = new LinkedHashMap<>();
+    private boolean isLightTheme = false;
 
     // Network info UI elements
     private TextView tvIp;
@@ -77,11 +100,16 @@ public class HomeFragment extends Fragment implements ImportConfigDialogFragment
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
 
-        ring1 = view.findViewById(R.id.ring1);
-        ring2 = view.findViewById(R.id.ring2);
-        ring3 = view.findViewById(R.id.ring3);
+        scanRadarView = view.findViewById(R.id.scan_radar_view);
         btnScan = view.findViewById(R.id.btn_scan);
-        tvStatus = view.findViewById(R.id.tv_status);
+        scanProgressPanel = view.findViewById(R.id.scan_progress_panel);
+        tvPhaseLabel = view.findViewById(R.id.tv_phase_label);
+        tvProgressCounter = view.findViewById(R.id.tv_progress_counter);
+        scanProgressBar = view.findViewById(R.id.scan_progress_bar);
+        scrollMethodBadges = view.findViewById(R.id.scroll_method_badges);
+        methodBadgesContainer = view.findViewById(R.id.method_badges_container);
+        tvPortScanDetail = view.findViewById(R.id.tv_port_scan_detail);
+        isLightTheme = detectLightTheme(requireContext());
 
         // Find network info views
         tvIp = view.findViewById(R.id.tv_ip);
@@ -126,8 +154,17 @@ public class HomeFragment extends Fragment implements ImportConfigDialogFragment
         btnExportHistory.setOnClickListener(v -> exportScanHistory());
 
         btnScan.setOnClickListener(v -> {
-            if (isScanning) stopScan();
-            else startScan();
+            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            if (isScanning) {
+                playScanStopButtonAnimation();
+                stopScan();
+            } else {
+                lastBlipDeviceCount = 0;
+                resetProgressPanelForLaunch();
+                playScanLaunchButtonAnimation();
+                scanRadarView.igniteAndStart();
+                startScan();
+            }
         });
 
         view.findViewById(R.id.more).setOnClickListener(v -> {
@@ -175,27 +212,39 @@ public class HomeFragment extends Fragment implements ImportConfigDialogFragment
             case SCANNING:
                 isScanning = true;
                 btnScan.setText("STOP");
-                tvStatus.setText(getString(R.string.scanning_network,
-                        state.getCurrentMethod(),
-                        state.getProgress()));
-                tvStatus.animate().alpha(1f).setDuration(300).start();
-                startRippleAnimation();
+                updateProgressPanel(state);
+                scanRadarView.startScanning();
+                scanRadarView.setPhase(state.getPhase());
+                scanRadarView.setProgress(state.getProgress());
+                startButtonBreathingIfNeeded();
+
+                int currentDeviceCount = state.getDevices().size();
+                if (currentDeviceCount > lastBlipDeviceCount) {
+                    int burst = Math.min(3, currentDeviceCount - lastBlipDeviceCount);
+                    for (int i = 0; i < burst; i++) {
+                        scanRadarView.emitDeviceBlip();
+                    }
+                    lastBlipDeviceCount = currentDeviceCount;
+                }
 
                 if (viewModel.getScanStartTime() <= 0) {
                     viewModel.setScanStartTime(System.currentTimeMillis());
                 }
 
                 startTimer();
-                updateDeviceCount(state.getDevices().size());
+                updateDeviceCount(currentDeviceCount);
                 tvHistoryTime.setText(getString(R.string.scanning_in_progress));
                 break;
 
             case COMPLETED:
+                boolean wasScanning = isScanning;
                 isScanning = false;
+                lastBlipDeviceCount = 0;
                 viewModel.setScanStartTime(-1);
                 btnScan.setText("SCAN");
-                tvStatus.animate().alpha(0f).setDuration(200).start();
-                stopRippleAnimation();
+                hideProgressPanel();
+                stopButtonBreathing();
+                scanRadarView.stopScanning(wasScanning);
                 stopTimer();
                 loadLastScanSummary();
                 break;
@@ -203,9 +252,11 @@ public class HomeFragment extends Fragment implements ImportConfigDialogFragment
             case ERROR:
             case IDLE:
                 isScanning = false;
+                lastBlipDeviceCount = 0;
                 btnScan.setText("SCAN");
-                tvStatus.animate().alpha(0f).setDuration(200).start();
-                stopRippleAnimation();
+                hideProgressPanel();
+                stopButtonBreathing();
+                scanRadarView.stopScanning(false);
                 stopTimer();
                 viewModel.setScanStartTime(0);
                 loadLastScanSummary();
@@ -242,6 +293,161 @@ public class HomeFragment extends Fragment implements ImportConfigDialogFragment
         checkAndApplyGlitch(tvConnection, newConn);
     }
 
+    private void resetProgressPanelForLaunch() {
+        methodBadgesContainer.removeAllViews();
+        methodBadgeViews.clear();
+        scrollMethodBadges.setVisibility(View.VISIBLE);
+        tvPortScanDetail.setVisibility(View.GONE);
+        tvPhaseLabel.setText(R.string.scan_phase_discovery);
+        tvPhaseLabel.setTextColor(resolveThemeColor(androidx.appcompat.R.attr.colorPrimary));
+        tvProgressCounter.setText("0%");
+        scanProgressBar.setPhase(ScanState.Phase.DISCOVERY);
+        scanProgressBar.setProgressImmediate(0);
+        scanProgressPanel.animate().alpha(1f).setDuration(220L).start();
+    }
+
+    private void hideProgressPanel() {
+        scanProgressPanel.animate().alpha(0f).setDuration(250L).start();
+    }
+
+    private void updateProgressPanel(ScanState state) {
+        if (scanProgressPanel.getAlpha() < 1f) {
+            scanProgressPanel.animate().alpha(1f).setDuration(250L).start();
+        }
+        int progress = Math.max(0, Math.min(100, state.getProgress()));
+        int completed = state.getCompletedUnits();
+        int total = state.getTotalUnits();
+
+        scanProgressBar.setPhase(state.getPhase());
+        scanProgressBar.setProgress(progress);
+
+        String counterText = (total > 0)
+                ? (completed + "/" + total + " · " + progress + "%")
+                : (progress + "%");
+        tvProgressCounter.setText(counterText);
+
+        if (state.getPhase() == ScanState.Phase.PORT_SCAN) {
+            tvPhaseLabel.setText(R.string.scan_phase_port_scan);
+            tvPhaseLabel.setTextColor(isLightTheme ? 0xFF00897B : 0xFF03DAC5);
+            scrollMethodBadges.setVisibility(View.GONE);
+            tvPortScanDetail.setVisibility(View.VISIBLE);
+
+            int openPortsCount = 0;
+            for (DeviceInfo d : state.getDevices()) {
+                if (d.getOpenPorts() != null) {
+                    openPortsCount += d.getOpenPorts().size();
+                }
+            }
+            String host = state.getCurrentHost() != null ? state.getCurrentHost() : "—";
+            if (openPortsCount > 0) {
+                tvPortScanDetail.setText(getResources().getQuantityString(
+                        R.plurals.scan_open_ports_inline, openPortsCount, host, openPortsCount));
+            } else {
+                tvPortScanDetail.setText(getString(R.string.scan_ports_scanning_host, host));
+            }
+        } else {
+            tvPhaseLabel.setText(R.string.scan_phase_discovery);
+            tvPhaseLabel.setTextColor(resolveThemeColor(androidx.appcompat.R.attr.colorPrimary));
+            tvPortScanDetail.setVisibility(View.GONE);
+            scrollMethodBadges.setVisibility(View.VISIBLE);
+            updateMethodBadges(state.getMethodProgress());
+        }
+    }
+
+    private void updateMethodBadges(Map<String, Integer> methodProgress) {
+        if (methodProgress == null || methodProgress.isEmpty()) {
+            return;
+        }
+        if (!methodBadgeViews.keySet().equals(methodProgress.keySet())) {
+            methodBadgesContainer.removeAllViews();
+            methodBadgeViews.clear();
+            float density = getResources().getDisplayMetrics().density;
+            int padH = Math.round(6 * density);
+            int padV = Math.round(2 * density);
+            int gap = Math.round(4 * density);
+
+            for (String methodName : methodProgress.keySet()) {
+                TextView badge = new TextView(requireContext());
+                badge.setText(shortMethodLabel(methodName));
+                badge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f);
+                badge.setGravity(Gravity.CENTER);
+                badge.setIncludeFontPadding(false);
+                badge.setPadding(padH, padV, padH, padV);
+
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                );
+                lp.setMarginEnd(gap);
+                badge.setLayoutParams(lp);
+
+                methodBadgesContainer.addView(badge);
+                methodBadgeViews.put(methodName, badge);
+            }
+        }
+
+        float density = getResources().getDisplayMetrics().density;
+        int strokePx = Math.max(1, Math.round(density));
+        int cornerPx = Math.round(999 * density);
+
+        for (Map.Entry<String, Integer> entry : methodProgress.entrySet()) {
+            TextView badge = methodBadgeViews.get(entry.getKey());
+            if (badge == null) continue;
+            int pct = entry.getValue() != null ? entry.getValue() : 0;
+
+            GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(cornerPx);
+
+            if (pct >= 100) {
+                bg.setColor(isLightTheme ? 0x2000897B : 0x2203DAC5);
+                bg.setStroke(strokePx, isLightTheme ? 0x9900897B : 0xAA03DAC5);
+                badge.setTextColor(isLightTheme ? 0xFF00796B : 0xFF03DAC5);
+                badge.setTypeface(null, Typeface.BOLD);
+                badge.setAlpha(0.90f);
+            } else if (pct > 0) {
+                bg.setColor(isLightTheme ? 0x1F8E2DE2 : 0x2A8E2DE2);
+                bg.setStroke(strokePx, isLightTheme ? 0xCC0097C7 : 0xCC00BBFF);
+                badge.setTextColor(isLightTheme ? 0xFF006F96 : 0xFFE6F9FF);
+                badge.setTypeface(null, Typeface.BOLD);
+                badge.setAlpha(1.0f);
+            } else {
+                bg.setColor(Color.TRANSPARENT);
+                bg.setStroke(strokePx, isLightTheme ? 0x28000000 : 0x33FFFFFF);
+                badge.setTextColor(resolveThemeColor(com.google.android.material.R.attr.colorOnSurface));
+                badge.setTypeface(null, Typeface.NORMAL);
+                badge.setAlpha(0.42f);
+            }
+            badge.setBackground(bg);
+        }
+    }
+
+    private String shortMethodLabel(String methodName) {
+        if ("WS-Discovery".equals(methodName)) return "WSD";
+        if ("NetBIOS".equals(methodName)) return "NB";
+        if ("MDNS".equals(methodName)) return "mDNS";
+        return methodName;
+    }
+
+    private boolean detectLightTheme(Context context) {
+        TypedValue tv = new TypedValue();
+        if (context.getTheme().resolveAttribute(android.R.attr.colorBackground, tv, true)) {
+            int color = tv.data;
+            double luminance = (0.299 * Color.red(color)
+                    + 0.587 * Color.green(color)
+                    + 0.114 * Color.blue(color)) / 255.0;
+            return luminance > 0.5;
+        }
+        return false;
+    }
+
+    private int resolveThemeColor(int attr) {
+        TypedValue tv = new TypedValue();
+        if (requireContext().getTheme().resolveAttribute(attr, tv, true)) {
+            return tv.data;
+        }
+        return Color.WHITE;
+    }
+
     private void startScan() {
         PreferencesManager pm = new PreferencesManager(requireContext());
         Intent intent = new Intent(requireContext(), ScanService.class);
@@ -264,64 +470,107 @@ public class HomeFragment extends Fragment implements ImportConfigDialogFragment
         viewModel.resetScan();
     }
 
-    private void startRippleAnimation() {
-        if (rippleSet != null && rippleSet.isRunning()) return;
-        rippleSet = buildRippleAnimator();
-        rippleSet.start();
-    }
+    private void playScanLaunchButtonAnimation() {
+        cancelButtonTapAnimator();
+        stopButtonBreathing();
 
-    private void stopRippleAnimation() {
-        if (rippleSet != null) {
-            rippleSet.cancel();
-            rippleSet = null;
-        }
-        resetRings();
-    }
+        ObjectAnimator pressX = ObjectAnimator.ofFloat(btnScan, View.SCALE_X, btnScan.getScaleX(), 0.91f);
+        ObjectAnimator pressY = ObjectAnimator.ofFloat(btnScan, View.SCALE_Y, btnScan.getScaleY(), 0.91f);
+        AnimatorSet press = new AnimatorSet();
+        press.playTogether(pressX, pressY);
+        press.setDuration(110L);
+        press.setInterpolator(new DecelerateInterpolator());
 
-    private AnimatorSet buildRippleAnimator() {
-        long duration = 1800L;
-        long delay1 = 0L;
-        long delay2 = 500L;
-        long delay3 = 1000L;
+        ObjectAnimator reboundX = ObjectAnimator.ofFloat(btnScan, View.SCALE_X, 0.91f, 1.0f);
+        ObjectAnimator reboundY = ObjectAnimator.ofFloat(btnScan, View.SCALE_Y, 0.91f, 1.0f);
+        AnimatorSet rebound = new AnimatorSet();
+        rebound.playTogether(reboundX, reboundY);
+        rebound.setDuration(360L);
+        rebound.setInterpolator(new OvershootInterpolator(2.2f));
 
-        AnimatorSet set = new AnimatorSet();
-        set.playTogether(
-                buildSingleRipple(ring1, duration, delay1),
-                buildSingleRipple(ring2, duration, delay2),
-                buildSingleRipple(ring3, duration, delay3)
-        );
+        buttonTapAnimator = new AnimatorSet();
+        buttonTapAnimator.playSequentially(press, rebound);
+        buttonTapAnimator.addListener(new AnimatorListenerAdapter() {
+            private boolean cancelled = false;
 
-        set.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationCancel(Animator animation) {
+                cancelled = true;
+            }
+
             @Override
             public void onAnimationEnd(Animator animation) {
-                if (isScanning) {
-                    resetRings();
-                    rippleSet = buildRippleAnimator();
-                    rippleSet.start();
+                buttonTapAnimator = null;
+                if (!cancelled && isScanning && btnScan != null) {
+                    startButtonBreathingIfNeeded();
                 }
             }
         });
-        return set;
+        buttonTapAnimator.start();
     }
 
-    private AnimatorSet buildSingleRipple(View ring, long duration, long startDelay) {
-        ObjectAnimator scaleX = ObjectAnimator.ofFloat(ring, View.SCALE_X, 1f, 1.6f);
-        ObjectAnimator scaleY = ObjectAnimator.ofFloat(ring, View.SCALE_Y, 1f, 1.6f);
-        ObjectAnimator alpha = ObjectAnimator.ofFloat(ring, View.ALPHA, 0.8f, 0f);
+    private void playScanStopButtonAnimation() {
+        cancelButtonTapAnimator();
+        stopButtonBreathing();
 
-        AnimatorSet ringSet = new AnimatorSet();
-        ringSet.playTogether(scaleX, scaleY, alpha);
-        ringSet.setDuration(duration);
-        ringSet.setStartDelay(startDelay);
-        ringSet.setInterpolator(new AccelerateDecelerateInterpolator());
-        return ringSet;
+        ObjectAnimator pressX = ObjectAnimator.ofFloat(btnScan, View.SCALE_X, btnScan.getScaleX(), 0.94f);
+        ObjectAnimator pressY = ObjectAnimator.ofFloat(btnScan, View.SCALE_Y, btnScan.getScaleY(), 0.94f);
+        AnimatorSet press = new AnimatorSet();
+        press.playTogether(pressX, pressY);
+        press.setDuration(90L);
+        press.setInterpolator(new DecelerateInterpolator());
+
+        ObjectAnimator settleX = ObjectAnimator.ofFloat(btnScan, View.SCALE_X, 0.94f, 1.0f);
+        ObjectAnimator settleY = ObjectAnimator.ofFloat(btnScan, View.SCALE_Y, 0.94f, 1.0f);
+        AnimatorSet settle = new AnimatorSet();
+        settle.playTogether(settleX, settleY);
+        settle.setDuration(220L);
+        settle.setInterpolator(new AccelerateDecelerateInterpolator());
+
+        buttonTapAnimator = new AnimatorSet();
+        buttonTapAnimator.playSequentially(press, settle);
+        buttonTapAnimator.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                buttonTapAnimator = null;
+            }
+        });
+        buttonTapAnimator.start();
     }
 
-    private void resetRings() {
-        for (View r : new View[]{ring1, ring2, ring3}) {
-            r.setScaleX(1f);
-            r.setScaleY(1f);
-            r.setAlpha(0f);
+    private void startButtonBreathingIfNeeded() {
+        if ((buttonTapAnimator != null && buttonTapAnimator.isRunning())
+                || (buttonBreathAnimator != null && buttonBreathAnimator.isRunning())) {
+            return;
+        }
+        ObjectAnimator breathX = ObjectAnimator.ofFloat(btnScan, View.SCALE_X, 1.0f, 1.025f);
+        ObjectAnimator breathY = ObjectAnimator.ofFloat(btnScan, View.SCALE_Y, 1.0f, 1.025f);
+        breathX.setRepeatCount(ValueAnimator.INFINITE);
+        breathX.setRepeatMode(ValueAnimator.REVERSE);
+        breathY.setRepeatCount(ValueAnimator.INFINITE);
+        breathY.setRepeatMode(ValueAnimator.REVERSE);
+
+        buttonBreathAnimator = new AnimatorSet();
+        buttonBreathAnimator.playTogether(breathX, breathY);
+        buttonBreathAnimator.setDuration(1200L);
+        buttonBreathAnimator.setInterpolator(new AccelerateDecelerateInterpolator());
+        buttonBreathAnimator.start();
+    }
+
+    private void stopButtonBreathing() {
+        if (buttonBreathAnimator != null) {
+            buttonBreathAnimator.cancel();
+            buttonBreathAnimator = null;
+        }
+        if (btnScan != null && (buttonTapAnimator == null || !buttonTapAnimator.isRunning())) {
+            btnScan.animate().scaleX(1f).scaleY(1f).setDuration(180L).start();
+        }
+    }
+
+    private void cancelButtonTapAnimator() {
+        if (buttonTapAnimator != null) {
+            buttonTapAnimator.cancel();
+            buttonTapAnimator = null;
         }
     }
 
@@ -329,9 +578,15 @@ public class HomeFragment extends Fragment implements ImportConfigDialogFragment
     public void onDestroyView() {
         super.onDestroyView();
         stopTimer();
-        if (rippleSet != null) {
-            rippleSet.cancel();
+        cancelButtonTapAnimator();
+        if (buttonBreathAnimator != null) {
+            buttonBreathAnimator.cancel();
+            buttonBreathAnimator = null;
         }
+        if (scanRadarView != null) {
+            scanRadarView.stopImmediately();
+        }
+        methodBadgeViews.clear();
     }
 
     private void checkAndApplyGlitch(TextView textView, String newText) {

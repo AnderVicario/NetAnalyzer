@@ -65,6 +65,32 @@ public class ScanStateTest {
         assertEquals(1, state.getDevices().size());
     }
 
+    @Test
+    public void scanning_withMethodProgress_isDefensiveCopyAndStoresUnits() {
+        List<DeviceInfo> devices = new ArrayList<>();
+        java.util.Map<String, Integer> map = new java.util.LinkedHashMap<>();
+        map.put("ICMP", 100);
+        map.put("SNMP", 50);
+
+        ScanState state = ScanState.scanning(
+                75,
+                ScanState.Phase.DISCOVERY,
+                "SNMP",
+                null,
+                devices,
+                null,
+                map,
+                1,
+                2
+        );
+
+        map.put("SNMP", 0);
+        assertEquals(Integer.valueOf(100), state.getMethodProgress().get("ICMP"));
+        assertEquals(Integer.valueOf(50), state.getMethodProgress().get("SNMP"));
+        assertEquals(1, state.getCompletedUnits());
+        assertEquals(2, state.getTotalUnits());
+    }
+
     // ==================== completed ====================
     @Test
     public void completed_returnsCorrectValues() {

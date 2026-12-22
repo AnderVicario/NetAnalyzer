@@ -32,9 +32,11 @@ import com.av19.netanalyzer.data.ListDeviceInfo;
 import com.av19.netanalyzer.data.NetworkInfo;
 import com.av19.netanalyzer.data.ScanState;
 import com.av19.netanalyzer.discovery.ARPDiscovery;
+import com.av19.netanalyzer.discovery.DiscoveryMethod;
 import com.av19.netanalyzer.discovery.ICMPDiscovery;
 import com.av19.netanalyzer.discovery.MDNSDiscovery;
 import com.av19.netanalyzer.discovery.NetBIOSDiscovery;
+import com.av19.netanalyzer.discovery.SNMPDiscovery;
 import com.av19.netanalyzer.discovery.SSDPDiscovery;
 import com.av19.netanalyzer.discovery.TCPDiscovery;
 import com.av19.netanalyzer.discovery.WSDiscovery;
@@ -49,7 +51,10 @@ import com.av19.netanalyzer.utils.PreferencesManager;
 import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 public class ScanService extends Service {
     private static final String CHANNEL_ID = "scan_channel";
@@ -58,7 +63,7 @@ public class ScanService extends Service {
     // Lista especializada que maneja la fusión de dispositivos sin duplicados
     private final ListDeviceInfo discoveredDevices = new ListDeviceInfo();
     private ScanRepository repository;
-    private CancellationToken cancellationToken;
+    private volatile CancellationToken cancellationToken;
     private NetworkScanner networkScanner;
     private Handler mainHandler;
     private long lastNotificationUpdate = 0;
@@ -74,8 +79,16 @@ public class ScanService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (intent != null && "STOP_SCAN".equals(intent.getAction())) {
+        if (intent == null) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+
+        if ("STOP_SCAN".equals(intent.getAction())) {
             cancelScan();
+            mainHandler.removeCallbacksAndMessages(null);
+            stopForegroundCompat();
+            repository.reset();
             stopSelf();
             return START_NOT_STICKY;
         }
@@ -87,85 +100,138 @@ public class ScanService extends Service {
         startForeground(NOTIFICATION_ID, createNotification(getString(R.string.scan_starting)));
         startScan(scanMethod, ports);
 
-        return START_STICKY;
+        return START_NOT_STICKY;
     }
 
     private void startScan(String scanMethod, int[] ports) {
+        cancelScan();
+        mainHandler.removeCallbacksAndMessages(null);
         discoveredDevices.clear();
         OpenRouterApiClient.getInstance(this);
-        cancellationToken = new CancellationToken();
+        final CancellationToken scanToken = new CancellationToken();
+        this.cancellationToken = scanToken;
         this.scanStartTime = System.currentTimeMillis();
 
         NetworkInfo networkInfo = collectNetworkInfo();
         if (networkInfo == null) {
-            repository.setError(getString(R.string.scan_network_info_error), ScanState.Phase.DISCOVERY, "Network Analysis");
+            if (!scanToken.isCancelled() && scanToken == this.cancellationToken) {
+                repository.setError(getString(R.string.scan_network_info_error), ScanState.Phase.DISCOVERY, "Network Analysis");
+            }
+            stopForegroundCompat();
             stopSelf();
             return;
         }
 
         networkScanner = new NetworkScanner(networkInfo, ports);
 
-        // Añadir métodos según configuración
+        // Añadir métodos según configuración y rastrear progreso individual
+        final Map<String, Integer> methodProgressMap = new LinkedHashMap<>();
         List<String> methods = parseMethods(scanMethod);
         for (String m : methods) {
+            DiscoveryMethod discoveryMethod = null;
             switch (m) {
                 case "ARP":
-                    networkScanner.addMethod(new ARPDiscovery());
+                    discoveryMethod = new ARPDiscovery();
                     break;
                 case "ICMP":
-                    networkScanner.addMethod(new ICMPDiscovery(this));
+                    discoveryMethod = new ICMPDiscovery(this);
                     break;
                 case "TCP":
-                    networkScanner.addMethod(new TCPDiscovery(this));
+                    discoveryMethod = new TCPDiscovery(this);
                     break;
                 case "MDNS":
-                    networkScanner.addMethod(new MDNSDiscovery(this));
+                    discoveryMethod = new MDNSDiscovery(this);
                     break;
                 case "SSDP":
-                    networkScanner.addMethod(new SSDPDiscovery(this));
+                    discoveryMethod = new SSDPDiscovery(this);
                     break;
                 case "NETBIOS":
-                    networkScanner.addMethod(new NetBIOSDiscovery());
+                    discoveryMethod = new NetBIOSDiscovery(this);
                     break;
                 case "WSD":
-                    networkScanner.addMethod(new WSDiscovery(this));
+                    discoveryMethod = new WSDiscovery(this);
+                    break;
+                case "SNMP":
+                    discoveryMethod = new SNMPDiscovery(this);
                     break;
             }
+            if (discoveryMethod != null) {
+                networkScanner.addMethod(discoveryMethod);
+                methodProgressMap.put(discoveryMethod.getName(), 0);
+            }
         }
+        final int totalMethods = methodProgressMap.size();
 
-        networkScanner.start(cancellationToken, new NetworkScanner.Callback() {
+        networkScanner.start(scanToken, new NetworkScanner.Callback() {
             @Override
             public void onDiscoveryProgress(String methodName, int progressPercent) {
+                if (scanToken.isCancelled() || scanToken != cancellationToken) {
+                    return;
+                }
+                int globalProgress;
+                int doneCount;
+                int totalCount;
+                Map<String, Integer> progressSnapshot;
+                synchronized (methodProgressMap) {
+                    int clamped = Math.max(0, Math.min(100, progressPercent));
+                    Integer prev = methodProgressMap.get(methodName);
+                    if (prev == null || clamped > prev) {
+                        methodProgressMap.put(methodName, clamped);
+                    }
+                    int sum = 0;
+                    int done = 0;
+                    for (int p : methodProgressMap.values()) {
+                        sum += p;
+                        if (p >= 100) {
+                            done++;
+                        }
+                    }
+                    totalCount = Math.max(totalMethods, methodProgressMap.size());
+                    globalProgress = totalCount > 0 ? Math.min(100, sum / totalCount) : clamped;
+                    doneCount = done;
+                    progressSnapshot = new LinkedHashMap<>(methodProgressMap);
+                }
                 // Tomamos una instantánea de los dispositivos ya descubiertos y fusionados
                 List<DeviceInfo> snapshot = discoveredDevices.getDevices();
-                repository.setScanning(progressPercent, ScanState.Phase.DISCOVERY, methodName, null, snapshot, networkInfo);
-                String text = String.format(getString(R.string.scan_discovery_progress), methodName, progressPercent);
-                updateNotification(text);
+                repository.setScanning(globalProgress, ScanState.Phase.DISCOVERY, methodName, null,
+                        snapshot, networkInfo, progressSnapshot, doneCount, totalCount);
+                String text = String.format(getString(R.string.scan_discovery_progress), methodName, globalProgress);
+                updateNotification(text, scanToken);
             }
 
             @Override
             public void onDeviceFound(DeviceInfo device) {
+                if (scanToken.isCancelled() || scanToken != cancellationToken) {
+                    return;
+                }
                 // Añadir o fusionar el dispositivo y obtener la versión actualizada
                 DeviceInfo merged = discoveredDevices.addOrUpdate(device);
                 // Enriquecimiento común (roles, OS por TTL, etc.)
                 FingerprintManager.getInstance().enrichDevice(merged, networkInfo);
                 String text = String.format(getString(R.string.scan_device_found), merged.getIp());
-                updateNotification(text);
+                updateNotification(text, scanToken);
                 // No actualizamos el repositorio aquí para evitar demasiadas notificaciones;
                 // la UI se actualizará en onDiscoveryProgress.
             }
 
             @Override
             public void onPortScanProgress(int current, int total, String currentIp, List<DeviceInfo> currentDevices) {
+                if (scanToken.isCancelled() || scanToken != cancellationToken) {
+                    return;
+                }
                 int percent = (int) ((current / (float) total) * 100);
                 String text = String.format(getString(R.string.scan_port_scan_progress), currentIp, percent);
-                updateNotification(text);
+                updateNotification(text, scanToken);
                 // Usamos directamente la lista proporcionada por el scanner (ya contiene los puertos actualizados)
-                repository.setScanning(percent, ScanState.Phase.PORT_SCAN, "NIO", currentIp, currentDevices, networkInfo);
+                repository.setScanning(percent, ScanState.Phase.PORT_SCAN, "NIO", currentIp,
+                        currentDevices, networkInfo, Collections.emptyMap(), current, total);
             }
 
             @Override
             public void onComplete(List<DeviceInfo> devices) {
+                if (scanToken.isCancelled() || scanToken != cancellationToken) {
+                    return;
+                }
                 // Calcular resumen (duración desde que se inició el servicio, número de dispositivos)
                 long duration = (System.currentTimeMillis() - scanStartTime) / 1000;
                 int deviceCount = devices.size();
@@ -175,21 +241,39 @@ public class ScanService extends Service {
 
                 // Notificar a la UI (repositorio)
                 repository.setCompleted(devices, networkInfo);
+                stopForegroundCompat();
                 stopSelf();
             }
 
             @Override
             public void onCancelled() {
-                repository.setError(getString(R.string.scan_cancelled), ScanState.Phase.NONE, null);
+                if (scanToken != cancellationToken) {
+                    return;
+                }
+                stopForegroundCompat();
                 stopSelf();
             }
         });
     }
 
     private void cancelScan() {
-        if (cancellationToken != null) {
-            cancellationToken.cancel();
+        CancellationToken current = cancellationToken;
+        if (current != null) {
+            current.cancel();
         }
+    }
+
+    private void stopForegroundCompat() {
+        stopForeground(STOP_FOREGROUND_REMOVE);
+    }
+
+    @Override
+    public void onDestroy() {
+        cancelScan();
+        if (mainHandler != null) {
+            mainHandler.removeCallbacksAndMessages(null);
+        }
+        super.onDestroy();
     }
 
     // ---------- Métodos auxiliares (sin cambios) ----------
@@ -308,6 +392,7 @@ public class ScanService extends Service {
             methods.add("SSDP");
             methods.add("NETBIOS");
             methods.add("WSD");
+            methods.add("SNMP");
             if (android.os.Build.VERSION.SDK_INT < 29) {
                 methods.add("ARP");
             }
@@ -316,7 +401,7 @@ public class ScanService extends Service {
         String[] parts = method.split("[+,]");
         for (String part : parts) {
             String trimmed = part.trim().toUpperCase();
-            if (trimmed.equals("ARP") || trimmed.equals("ICMP") || trimmed.equals("TCP") || trimmed.equals("MDNS") || trimmed.equals("SSDP") || trimmed.equals("NETBIOS") || trimmed.equals("WSD")) {
+            if (trimmed.equals("ARP") || trimmed.equals("ICMP") || trimmed.equals("TCP") || trimmed.equals("MDNS") || trimmed.equals("SSDP") || trimmed.equals("NETBIOS") || trimmed.equals("WSD") || trimmed.equals("SNMP")) {
                 methods.add(trimmed);
             }
         }
@@ -327,6 +412,7 @@ public class ScanService extends Service {
             methods.add("SSDP");
             methods.add("NETBIOS");
             methods.add("WSD");
+            methods.add("SNMP");
         }
         return methods;
     }
@@ -347,13 +433,19 @@ public class ScanService extends Service {
                 .getString("scan_level", "100");
     }
 
-    private void updateNotification(String text) {
+    private void updateNotification(String text, CancellationToken scanToken) {
+        if (scanToken.isCancelled() || scanToken != cancellationToken) {
+            return;
+        }
         long now = System.currentTimeMillis();
         if (now - lastNotificationUpdate < NOTIFICATION_THROTTLE_MS) {
             return;
         }
         lastNotificationUpdate = now;
         mainHandler.post(() -> {
+            if (scanToken.isCancelled() || scanToken != cancellationToken) {
+                return;
+            }
             NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
             nm.notify(NOTIFICATION_ID, createNotification(text));
         });

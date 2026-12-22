@@ -8,6 +8,7 @@ import com.av19.netanalyzer.data.NetworkInfo;
 import com.av19.netanalyzer.data.ScanState;
 
 import java.util.List;
+import java.util.Map;
 
 public class ScanRepository {
     private static volatile ScanRepository instance;
@@ -40,6 +41,13 @@ public class ScanRepository {
     // Convenience methods for the service
     public void setScanning(int progress, ScanState.Phase phase, String currentMethod, String currentHost, List<DeviceInfo> devices, NetworkInfo networkInfo) {
         updateState(ScanState.scanning(progress, phase, currentMethod, currentHost, devices, networkInfo));
+    }
+
+    public void setScanning(int progress, ScanState.Phase phase, String currentMethod, String currentHost,
+                            List<DeviceInfo> devices, NetworkInfo networkInfo,
+                            Map<String, Integer> methodProgress, int completedUnits, int totalUnits) {
+        updateState(ScanState.scanning(progress, phase, currentMethod, currentHost, devices, networkInfo,
+                methodProgress, completedUnits, totalUnits));
     }
 
     public void setCompleted(List<DeviceInfo> devices, NetworkInfo networkInfo) {
