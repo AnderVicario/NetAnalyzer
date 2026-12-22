@@ -31,6 +31,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import okhttp3.Call;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
@@ -95,10 +96,16 @@ public class SSDPDiscovery implements DiscoveryMethod {
         Map<String, Set<String>> rawSts = new ConcurrentHashMap<>();
 
         MulticastSocket socket = null;
+        Runnable closeSocketListener = null;
         try {
             socket = new MulticastSocket();
             socket.setSoTimeout(soTimeout);
             socket.setReuseAddress(true);
+            final MulticastSocket activeSocket = socket;
+            closeSocketListener = activeSocket::close;
+            if (token != null) {
+                token.registerListener(closeSocketListener);
+            }
 
             // ==================== MÚLTIPLES M-SEARCH ====================
             String[] searchTypes = {
@@ -198,11 +205,13 @@ public class SSDPDiscovery implements DiscoveryMethod {
                 } catch (SocketTimeoutException e) {
                     // timeout esperado, continuar
                 } catch (IOException e) {
-                    Log.e(TAG, "Error receiving SSDP response", e);
+                    if (token == null || !token.isCancelled()) {
+                        Log.e(TAG, "Error receiving SSDP response", e);
+                    }
                 }
             }
 
-            if (callback != null && lastProgress != LISTEN_PROGRESS_MAX) {
+            if (callback != null && (token == null || !token.isCancelled()) && lastProgress != LISTEN_PROGRESS_MAX) {
                 callback.onProgress(LISTEN_PROGRESS_MAX, null);
                 lastProgress = LISTEN_PROGRESS_MAX;
             }
@@ -256,18 +265,20 @@ public class SSDPDiscovery implements DiscoveryMethod {
                     String xmlContent = null;
                     if (locations != null && !locations.isEmpty()) {
                         String firstLocation = locations.iterator().next();
-                        xmlContent = fetchXmlFromLocation(firstLocation, httpClient);
+                        xmlContent = fetchXmlFromLocation(firstLocation, httpClient, token);
                         if (xmlContent != null) {
                             combinedInfo.append("\n=== DEVICE DESCRIPTION XML ===\n");
                             combinedInfo.append(xmlContent);
-                        } else {
+                        } else if (token == null || !token.isCancelled()) {
                             Log.w(TAG, "Could not fetch XML from " + firstLocation + " for IP " + ip);
                         }
                     }
 
+                    if (token != null && token.isCancelled()) break;
+
                     if (combinedInfo.length() > 0) {
                         try {
-                            JSONObject parsed = OpenRouterApiClient.parseDeviceInfoSync(combinedInfo.toString());
+                            JSONObject parsed = OpenRouterApiClient.parseDeviceInfoSync(combinedInfo.toString(), token);
                             if (parsed != null) {
                                 JSONObject devObj = parsed.optJSONObject("device");
                                 if (devObj != null) {
@@ -322,7 +333,7 @@ public class SSDPDiscovery implements DiscoveryMethod {
                     }
 
                     enrichedCount++;
-                    if (callback != null) {
+                    if (callback != null && (token == null || !token.isCancelled())) {
                         int enrichmentProgress = LISTEN_PROGRESS_MAX +
                                 (enrichedCount * (100 - LISTEN_PROGRESS_MAX) / totalDevices);
                         if (enrichmentProgress != lastProgress) {
@@ -333,13 +344,18 @@ public class SSDPDiscovery implements DiscoveryMethod {
                 }
             }
 
-            if (callback != null && lastProgress != 100) {
+            if (callback != null && (token == null || !token.isCancelled()) && lastProgress != 100) {
                 callback.onProgress(100, null);
             }
 
         } catch (Exception e) {
-            Log.e(TAG, "SSDP discovery error", e);
+            if (token == null || !token.isCancelled()) {
+                Log.e(TAG, "SSDP discovery error", e);
+            }
         } finally {
+            if (token != null && closeSocketListener != null) {
+                token.unregisterListener(closeSocketListener);
+            }
             if (socket != null && !socket.isClosed()) {
                 socket.close();
             }
@@ -359,19 +375,33 @@ public class SSDPDiscovery implements DiscoveryMethod {
         return null;
     }
 
-    private String fetchXmlFromLocation(String location, OkHttpClient client) {
+    private String fetchXmlFromLocation(String location, OkHttpClient client, CancellationToken token) {
+        if (token != null && token.isCancelled()) {
+            return null;
+        }
         Request request = new Request.Builder()
                 .url(location)
                 .get()
                 .build();
-        try (Response response = client.newCall(request).execute()) {
+        Call call = client.newCall(request);
+        Runnable cancelListener = call::cancel;
+        if (token != null) {
+            token.registerListener(cancelListener);
+        }
+        try (Response response = call.execute()) {
             if (response.isSuccessful() && response.body() != null) {
                 return response.body().string();
             } else {
                 Log.w(TAG, "Failed to fetch XML from " + location + " - HTTP " + response.code());
             }
         } catch (IOException e) {
-            Log.e(TAG, "Error fetching XML from " + location, e);
+            if (token == null || !token.isCancelled()) {
+                Log.e(TAG, "Error fetching XML from " + location, e);
+            }
+        } finally {
+            if (token != null) {
+                token.unregisterListener(cancelListener);
+            }
         }
         return null;
     }

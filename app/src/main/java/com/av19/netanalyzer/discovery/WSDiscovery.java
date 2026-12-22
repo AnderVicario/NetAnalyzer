@@ -135,11 +135,17 @@ public class WSDiscovery implements DiscoveryMethod {
         Log.d(TAG, "Starting WS-Discovery...");
         Map<String, DeviceInfo> deviceMap = new ConcurrentHashMap<>();
         MulticastSocket socket = null;
+        Runnable closeSocketListener = null;
 
         try {
             socket = new MulticastSocket();
             socket.setReuseAddress(true);
             socket.setSoTimeout(effectiveSocketTimeout);
+            final MulticastSocket activeSocket = socket;
+            closeSocketListener = activeSocket::close;
+            if (token != null) {
+                token.registerListener(closeSocketListener);
+            }
 
             InetAddress group = InetAddress.getByName(WS_DISCOVERY_MULTICAST_ADDR);
 
@@ -203,18 +209,25 @@ public class WSDiscovery implements DiscoveryMethod {
                 } catch (SocketTimeoutException e) {
                     // Timeout esperado; continuar escuchando hasta timeoutTotalMs
                 } catch (IOException e) {
-                    Log.e(TAG, "Error receiving WS-Discovery response", e);
+                    if (token == null || !token.isCancelled()) {
+                        Log.e(TAG, "Error receiving WS-Discovery response", e);
+                    }
                 }
             }
 
-            if (callback != null && lastProgress != 100) {
+            if (callback != null && (token == null || !token.isCancelled()) && lastProgress != 100) {
                 callback.onProgress(100, null);
             }
 
             Log.i(TAG, "WS-Discovery finished. Devices found: " + deviceMap.size());
         } catch (Exception e) {
-            Log.e(TAG, "WS-Discovery error", e);
+            if (token == null || !token.isCancelled()) {
+                Log.e(TAG, "WS-Discovery error", e);
+            }
         } finally {
+            if (token != null && closeSocketListener != null) {
+                token.unregisterListener(closeSocketListener);
+            }
             if (socket != null && !socket.isClosed()) {
                 socket.close();
             }

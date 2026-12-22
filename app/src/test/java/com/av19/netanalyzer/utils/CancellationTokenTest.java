@@ -1,9 +1,14 @@
 package com.av19.netanalyzer.utils;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
+
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 public class CancellationTokenTest {
 
@@ -59,5 +64,91 @@ public class CancellationTokenTest {
         reader.join(1000); // esperar a que termine
 
         assertTrue(threadObserved[0]);
+    }
+
+    @Test
+    public void listener_invokedExactlyOnceOnCancel() {
+        CancellationToken token = new CancellationToken();
+        AtomicInteger calls = new AtomicInteger(0);
+
+        token.registerListener(calls::incrementAndGet);
+        assertEquals(0, calls.get());
+
+        token.cancel();
+        token.cancel();
+        assertEquals(1, calls.get());
+    }
+
+    @Test
+    public void listener_registeredAfterCancel_invokedImmediately() {
+        CancellationToken token = new CancellationToken();
+        token.cancel();
+
+        AtomicInteger calls = new AtomicInteger(0);
+        token.registerListener(calls::incrementAndGet);
+        assertEquals(1, calls.get());
+    }
+
+    @Test
+    public void listener_unregisteredBeforeCancel_isNotInvoked() {
+        CancellationToken token = new CancellationToken();
+        AtomicInteger calls = new AtomicInteger(0);
+        Runnable listener = calls::incrementAndGet;
+
+        token.registerListener(listener);
+        token.unregisterListener(listener);
+        token.cancel();
+
+        assertEquals(0, calls.get());
+    }
+
+    @Test
+    public void listener_throwingException_doesNotBlockOtherListeners() {
+        CancellationToken token = new CancellationToken();
+        AtomicInteger calls = new AtomicInteger(0);
+
+        token.registerListener(() -> {
+            throw new RuntimeException("boom");
+        });
+        token.registerListener(calls::incrementAndGet);
+
+        token.cancel();
+        assertEquals(1, calls.get());
+    }
+
+    @Test
+    public void listener_concurrentCancelAndRegister_invokesAtLeastOnceSafely() throws Exception {
+        CancellationToken token = new CancellationToken();
+        AtomicInteger calls = new AtomicInteger(0);
+        CountDownLatch start = new CountDownLatch(1);
+        CountDownLatch done = new CountDownLatch(2);
+
+        Thread registrar = new Thread(() -> {
+            try {
+                start.await();
+                token.registerListener(calls::incrementAndGet);
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            } finally {
+                done.countDown();
+            }
+        });
+
+        Thread canceller = new Thread(() -> {
+            try {
+                start.await();
+                token.cancel();
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            } finally {
+                done.countDown();
+            }
+        });
+
+        registrar.start();
+        canceller.start();
+        start.countDown();
+        assertTrue(done.await(2, TimeUnit.SECONDS));
+        assertEquals(1, calls.get());
     }
 }

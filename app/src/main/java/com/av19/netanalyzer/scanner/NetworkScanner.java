@@ -75,6 +75,9 @@ public class NetworkScanner {
                 List<DeviceInfo> result = method.discover(networkInfo, token, new ProgressCallback() {
                     @Override
                     public void onProgress(int percent, String currentIp) {
+                        if (token.isCancelled()) {
+                            return;
+                        }
                         if (callback != null) {
                             callback.onDiscoveryProgress(method.getName(), percent);
                             Log.d(TAG, "Progress: " + method.getName() + " " + percent + "%");
@@ -83,6 +86,9 @@ public class NetworkScanner {
 
                     @Override
                     public void onDeviceFound(DeviceInfo device) {
+                        if (token.isCancelled()) {
+                            return;
+                        }
                         // Añadir o fusionar el dispositivo y obtener la versión actualizada
                         DeviceInfo mergedDevice = deviceList.addOrUpdate(device);
                         if (callback != null) {
@@ -92,8 +98,13 @@ public class NetworkScanner {
                 });
 
                 // Procesar dispositivos devueltos por el método (por si no se reportaron individualmente)
-                for (DeviceInfo d : result) {
-                    deviceList.addOrUpdate(d);
+                if (!token.isCancelled()) {
+                    for (DeviceInfo d : result) {
+                        deviceList.addOrUpdate(d);
+                    }
+                    if (callback != null) {
+                        callback.onDiscoveryProgress(method.getName(), 100);
+                    }
                 }
 
                 latch.countDown();
@@ -127,7 +138,7 @@ public class NetworkScanner {
                     Log.e(TAG, "Error scanning ports for " + device.getIp(), e);
                 } finally {
                     int done = completed.incrementAndGet();
-                    if (callback != null) {
+                    if (!token.isCancelled() && callback != null) {
                         // Pasamos la lista actualizada (puede haber cambiado por fusiones, pero aquí es estable)
                         callback.onPortScanProgress(done, total, device.getIp(), devices);
                     }

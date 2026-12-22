@@ -15,9 +15,9 @@ import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -38,6 +38,9 @@ public class ICMPDiscovery implements DiscoveryMethod {
 
     @Override
     public List<DeviceInfo> discover(NetworkInfo network, CancellationToken token, ProgressCallback callback) {
+        if (token != null && token.isCancelled()) {
+            return new ArrayList<>();
+        }
         List<DeviceInfo> devices = new ArrayList<>();
 
         PreferencesManager pm = new PreferencesManager(context);
@@ -77,60 +80,82 @@ public class ICMPDiscovery implements DiscoveryMethod {
         if (totalHosts <= 0) return devices;
 
         AtomicInteger scanned = new AtomicInteger(0);
-        CountDownLatch latch = new CountDownLatch(totalHosts);
         ExecutorService executor = Executors.newFixedThreadPool(threadCount);
 
-        for (int host = first; host <= last && !token.isCancelled(); host++) {
-            final int currentHost = host;
-            executor.execute(() -> {
-                if (token.isCancelled()) {
-                    latch.countDown();
-                    return;
-                }
-
-                String ip = NetUtils.intToIp(currentHost);
-                try {
-                    PingResult result = pingHostWithTTL(ip, pingCount, pingTimeout, packetSize);
-                    if (result.success) {
-                        DeviceInfo device = new DeviceInfo(ip, null, null, null);
-                        device.setTtl(result.ttl);
-                        synchronized (devices) {
-                            devices.add(device);
-                        }
-                        if (callback != null) callback.onDeviceFound(device);
-                    }
-                } catch (Exception e) {
-                    Log.e(TAG, "Error al hacer ping a " + ip, e);
-                } finally {
-                    int progress = (int) (scanned.incrementAndGet() * 100.0 / totalHosts);
-                    if (callback != null) callback.onProgress(progress, ip);
-                    latch.countDown();
-                }
-            });
-        }
-
         try {
-            latch.await();
+            for (int host = first; host <= last && (token == null || !token.isCancelled()); host++) {
+                final int currentHost = host;
+                executor.execute(() -> {
+                    if (token != null && token.isCancelled()) {
+                        return;
+                    }
+
+                    String ip = NetUtils.intToIp(currentHost);
+                    try {
+                        PingResult result = pingHostWithTTL(ip, pingCount, pingTimeout, packetSize, token);
+                        if (result.success && (token == null || !token.isCancelled())) {
+                            DeviceInfo device = new DeviceInfo(ip, null, null, null);
+                            device.setTtl(result.ttl);
+                            synchronized (devices) {
+                                devices.add(device);
+                            }
+                            if (callback != null) callback.onDeviceFound(device);
+                        }
+                    } catch (Exception e) {
+                        if (token == null || !token.isCancelled()) {
+                            Log.e(TAG, "Error al hacer ping a " + ip, e);
+                        }
+                    } finally {
+                        int progress = (int) (scanned.incrementAndGet() * 100.0 / totalHosts);
+                        if (callback != null && (token == null || !token.isCancelled())) {
+                            callback.onProgress(progress, ip);
+                        }
+                    }
+                });
+            }
+
+            executor.shutdown();
+            while (!executor.awaitTermination(200, TimeUnit.MILLISECONDS)) {
+                if (token != null && token.isCancelled()) {
+                    executor.shutdownNow();
+                    break;
+                }
+            }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             Log.e(TAG, "Escaneo ICMP interrumpido");
+        } finally {
+            executor.shutdownNow();
         }
-        executor.shutdown();
 
         return devices;
     }
 
-    private PingResult pingHostWithTTL(String ip, int count, int timeoutMs, int packetSize) {
+    private PingResult pingHostWithTTL(String ip, int count, int timeoutMs, int packetSize, CancellationToken token) {
+        if (token != null && token.isCancelled()) {
+            return new PingResult(false, null);
+        }
+        Process process = null;
+        Runnable cancelListener = null;
         try {
             int timeoutSec = Math.max(1, timeoutMs / 1000);
             String command = "ping -c " + count + " -W " + timeoutSec + " -s " + packetSize + " " + ip;
-            Process process = Runtime.getRuntime().exec(command);
+            process = Runtime.getRuntime().exec(command);
+            final Process activeProcess = process;
+            if (token != null) {
+                cancelListener = activeProcess::destroy;
+                token.registerListener(cancelListener);
+            }
 
             BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()));
             StringBuilder output = new StringBuilder();
             String line;
-            while ((line = reader.readLine()) != null) {
+            while ((token == null || !token.isCancelled()) && (line = reader.readLine()) != null) {
                 output.append(line).append("\n");
+            }
+            if (token != null && token.isCancelled()) {
+                process.destroy();
+                return new PingResult(false, null);
             }
             int exitCode = process.waitFor();
 
@@ -147,6 +172,13 @@ public class ICMPDiscovery implements DiscoveryMethod {
             }
         } catch (Exception e) {
             return new PingResult(false, null);
+        } finally {
+            if (token != null && cancelListener != null) {
+                token.unregisterListener(cancelListener);
+            }
+            if (process != null) {
+                process.destroy();
+            }
         }
     }
 

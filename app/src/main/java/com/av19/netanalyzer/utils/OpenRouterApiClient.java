@@ -8,6 +8,7 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import okhttp3.Call;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
@@ -52,6 +53,13 @@ public class OpenRouterApiClient {
     }
 
     public static JSONObject parseDeviceInfoSync(String rawDeviceInfo) throws JSONException {
+        return parseDeviceInfoSync(rawDeviceInfo, null);
+    }
+
+    public static JSONObject parseDeviceInfoSync(String rawDeviceInfo, CancellationToken cancelToken) throws JSONException {
+        if (cancelToken != null && cancelToken.isCancelled()) {
+            return null;
+        }
         Log.d(TAG, rawDeviceInfo);
 
         String token = getToken();
@@ -79,7 +87,13 @@ public class OpenRouterApiClient {
                 .post(RequestBody.create(requestBody.toString(), MediaType.parse("application/json")))
                 .build();
 
-        try (Response response = client.newCall(request).execute()) {
+        Call call = client.newCall(request);
+        Runnable cancelListener = call::cancel;
+        if (cancelToken != null) {
+            cancelToken.registerListener(cancelListener);
+        }
+
+        try (Response response = call.execute()) {
             Log.d(TAG, "Response code: " + response.code());
             if (response.isSuccessful()) {
                 String responseBody = response.body().string();
@@ -101,7 +115,13 @@ public class OpenRouterApiClient {
                 Log.e(TAG, "HTTP error " + response.code() + ": " + response.body().string());
             }
         } catch (Exception e) {
-            Log.e(TAG, "Exception during API call", e);
+            if (cancelToken == null || !cancelToken.isCancelled()) {
+                Log.e(TAG, "Exception during API call", e);
+            }
+        } finally {
+            if (cancelToken != null) {
+                cancelToken.unregisterListener(cancelListener);
+            }
         }
         return null;
     }

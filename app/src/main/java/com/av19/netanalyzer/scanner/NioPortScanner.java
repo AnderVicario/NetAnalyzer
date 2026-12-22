@@ -95,6 +95,15 @@ public class NioPortScanner {
             }
         } catch (Exception e) {
             Log.e("NioPortScanner", "Error escaneando puertos de " + host, e);
+        } finally {
+            for (SelectionKey key : timestamps.keySet()) {
+                try {
+                    key.channel().close();
+                } catch (Exception ignored) {
+                }
+                key.cancel();
+            }
+            timestamps.clear();
         }
         return openPorts;
     }

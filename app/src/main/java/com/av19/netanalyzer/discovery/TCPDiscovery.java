@@ -19,7 +19,6 @@ import java.net.Socket;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -41,6 +40,9 @@ public class TCPDiscovery implements DiscoveryMethod {
 
     @Override
     public List<DeviceInfo> discover(NetworkInfo network, CancellationToken token, ProgressCallback callback) {
+        if (token != null && token.isCancelled()) {
+            return new ArrayList<>();
+        }
         List<DeviceInfo> devices = new ArrayList<>();
         PreferencesManager pm = new PreferencesManager(context);
 
@@ -80,54 +82,71 @@ public class TCPDiscovery implements DiscoveryMethod {
         if (totalHosts <= 0) return devices;
 
         AtomicInteger scanned = new AtomicInteger(0);
-        CountDownLatch latch = new CountDownLatch(totalHosts);
         ExecutorService executor = Executors.newFixedThreadPool(threadCount);
 
-        for (int host = first; host <= last && !token.isCancelled(); host++) {
-            final int currentHost = host;
-            List<PortTimeoutPair> finalPairs = pairs;
-            executor.execute(() -> {
-                if (token.isCancelled()) {
-                    latch.countDown();
-                    return;
-                }
-
-                String ip = NetUtils.intToIp(currentHost);
-                try {
-                    if (isAlive(ip, finalPairs)) {
-                        DeviceInfo device = new DeviceInfo(ip, null, null, null);
-                        synchronized (devices) {
-                            devices.add(device);
-                        }
-                        if (callback != null) callback.onDeviceFound(device);
-                    }
-                } catch (Exception e) {
-                    Log.e(TAG, "Error al verificar " + ip, e);
-                } finally {
-                    int progress = (int) (scanned.incrementAndGet() * 100.0 / totalHosts);
-                    if (callback != null) callback.onProgress(progress, ip);
-                    latch.countDown();
-                }
-            });
-        }
-
         try {
-            latch.await();
+            for (int host = first; host <= last && (token == null || !token.isCancelled()); host++) {
+                final int currentHost = host;
+                List<PortTimeoutPair> finalPairs = pairs;
+                executor.execute(() -> {
+                    if (token != null && token.isCancelled()) {
+                        return;
+                    }
+
+                    String ip = NetUtils.intToIp(currentHost);
+                    try {
+                        if (isAlive(ip, finalPairs, token) && (token == null || !token.isCancelled())) {
+                            DeviceInfo device = new DeviceInfo(ip, null, null, null);
+                            synchronized (devices) {
+                                devices.add(device);
+                            }
+                            if (callback != null) callback.onDeviceFound(device);
+                        }
+                    } catch (Exception e) {
+                        if (token == null || !token.isCancelled()) {
+                            Log.e(TAG, "Error al verificar " + ip, e);
+                        }
+                    } finally {
+                        int progress = (int) (scanned.incrementAndGet() * 100.0 / totalHosts);
+                        if (callback != null && (token == null || !token.isCancelled())) {
+                            callback.onProgress(progress, ip);
+                        }
+                    }
+                });
+            }
+
             executor.shutdown();
-            executor.awaitTermination(5, TimeUnit.MINUTES);
+            while (!executor.awaitTermination(200, TimeUnit.MILLISECONDS)) {
+                if (token != null && token.isCancelled()) {
+                    executor.shutdownNow();
+                    break;
+                }
+            }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             Log.e(TAG, "Escaneo TCP interrumpido");
+        } finally {
+            executor.shutdownNow();
         }
 
         return devices;
     }
 
-    private boolean isAlive(String host, List<PortTimeoutPair> pairs) {
+    private boolean isAlive(String host, List<PortTimeoutPair> pairs, CancellationToken token) {
+        if (token != null && token.isCancelled()) {
+            return false;
+        }
         ExecutorService executor = Executors.newCachedThreadPool();
+        Runnable cancelListener = executor::shutdownNow;
+        if (token != null) {
+            token.registerListener(cancelListener);
+        }
         List<Callable<Boolean>> tasks = new ArrayList<>();
         for (PortTimeoutPair pair : pairs) {
             tasks.add(() -> {
+                if (token != null && token.isCancelled()) {
+                    return false;
+                }
                 try (Socket socket = new Socket()) {
                     socket.connect(new InetSocketAddress(host, pair.port), pair.timeout);
                     return true;
@@ -142,6 +161,9 @@ public class TCPDiscovery implements DiscoveryMethod {
         } catch (Exception e) {
             return false;
         } finally {
+            if (token != null) {
+                token.unregisterListener(cancelListener);
+            }
             executor.shutdownNow();
         }
     }

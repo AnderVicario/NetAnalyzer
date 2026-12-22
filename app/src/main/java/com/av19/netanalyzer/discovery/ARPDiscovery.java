@@ -14,9 +14,9 @@ import java.io.FileReader;
 import java.net.InetAddress;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 public class ARPDiscovery implements DiscoveryMethod {
@@ -30,6 +30,9 @@ public class ARPDiscovery implements DiscoveryMethod {
 
     @Override
     public List<DeviceInfo> discover(NetworkInfo network, CancellationToken token, ProgressCallback callback) {
+        if (token != null && token.isCancelled()) {
+            return new ArrayList<>();
+        }
         List<DeviceInfo> devices = new ArrayList<>();
 
         int networkInt = NetUtils.ipToInt(network.getNetworkAddress());
@@ -42,38 +45,44 @@ public class ARPDiscovery implements DiscoveryMethod {
 
         // Fase 1: escaneo activo (0‑50%)
         AtomicInteger scanned = new AtomicInteger(0);
-        CountDownLatch latch = new CountDownLatch(total);
         ExecutorService executor = Executors.newFixedThreadPool(50);
 
-        for (int host = first; host <= last && !token.isCancelled(); host++) {
-            final int currentHost = host;
-            executor.execute(() -> {
-                if (token.isCancelled()) {
-                    latch.countDown();
-                    return;
-                }
-                try {
-                    String ip = NetUtils.intToIp(currentHost);
-                    InetAddress.getByName(ip).isReachable(300); // forzar entrada en ARP
-                } catch (Exception e) {
-                    // ignorar errores individuales
-                } finally {
-                    int progress = (int) (scanned.incrementAndGet() * 50.0 / total);
-                    if (callback != null) callback.onProgress(progress, null);
-                    latch.countDown();
-                }
-            });
-        }
-
         try {
-            latch.await();
+            for (int host = first; host <= last && (token == null || !token.isCancelled()); host++) {
+                final int currentHost = host;
+                executor.execute(() -> {
+                    if (token != null && token.isCancelled()) {
+                        return;
+                    }
+                    try {
+                        String ip = NetUtils.intToIp(currentHost);
+                        InetAddress.getByName(ip).isReachable(300); // forzar entrada en ARP
+                    } catch (Exception e) {
+                        // ignorar errores individuales
+                    } finally {
+                        int progress = (int) (scanned.incrementAndGet() * 50.0 / total);
+                        if (callback != null && (token == null || !token.isCancelled())) {
+                            callback.onProgress(progress, null);
+                        }
+                    }
+                });
+            }
+
+            executor.shutdown();
+            while (!executor.awaitTermination(200, TimeUnit.MILLISECONDS)) {
+                if (token != null && token.isCancelled()) {
+                    executor.shutdownNow();
+                    break;
+                }
+            }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             Log.e(TAG, "Escaneo ARP interrumpido");
+        } finally {
+            executor.shutdownNow();
         }
-        executor.shutdown();
 
-        if (token.isCancelled()) return devices;
+        if (token != null && token.isCancelled()) return devices;
 
         // Fase 2: leer tabla ARP (50‑100%)
         try (BufferedReader br = new BufferedReader(new FileReader("/proc/net/arp"))) {
@@ -92,15 +101,18 @@ public class ARPDiscovery implements DiscoveryMethod {
             }
             totalArp = arpEntries.size();
             for (String[] parts : arpEntries) {
-                if (token.isCancelled()) break;
+                if (token != null && token.isCancelled()) break;
                 String ip = parts[0];
                 String mac = parts[3];
                 String vendor = NetApiClient.getMacVendorSync(mac);
+                if (token != null && token.isCancelled()) break;
                 DeviceInfo device = new DeviceInfo(ip, mac, vendor, null);
                 devices.add(device);
                 if (callback != null) callback.onDeviceFound(device);
                 int progress = 50 + (int) ((++count * 50.0) / totalArp);
-                if (callback != null) callback.onProgress(progress, ip);
+                if (callback != null && (token == null || !token.isCancelled())) {
+                    callback.onProgress(progress, ip);
+                }
             }
         } catch (Exception e) {
             Log.e(TAG, "Error leyendo /proc/net/arp", e);
