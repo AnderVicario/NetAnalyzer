@@ -141,7 +141,7 @@ public class PreferencesManager {
                     new TypeToken<List<String>>() {
                     }.getType());
             // Validar que los métodos sean válidos
-            List<String> validMethods = Arrays.asList("AUTO", "ARP", "TCP", "ICMP", "MDNS", "SSDP", "NETBIOS");
+            List<String> validMethods = Arrays.asList("AUTO", "ARP", "TCP", "ICMP", "MDNS", "SSDP", "NETBIOS", "WSD");
             for (String method : activeMethods) {
                 if (!validMethods.contains(method)) {
                     return false;

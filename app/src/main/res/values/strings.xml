@@ -127,6 +127,7 @@
     <string name="mdns">mDNS</string>
     <string name="ssdp">SSDP</string>
     <string name="netbios">NetBIOS</string>
+    <string name="wsd">WSD</string>
     <string name="ports_to_scan">Ports to Scan</string>
     <string name="ports_100">100</string>
     <string name="ports_500">500</string>
@@ -171,4 +172,8 @@
     <string name="ssdp_socket_timeout_hint">Timeout de socket (ms)</string>
     <string name="ssdp_http_timeout_hint">Timeout para XML (ms)</string>
     <string name="ssdp_search_delay_hint">Delay entre M-SEARCH (ms)</string>
+    <string name="wsd_timeout_total_hint">Listen timeout (ms)</string>
+    <string name="wsd_socket_timeout_hint">Socket timeout (ms)</string>
+    <string name="wsd_probe_delay_hint">Delay between probes (ms)</string>
+    <string name="wsd_include_onvif_label">Include ONVIF probe (IP cameras)</string>
 </resources>

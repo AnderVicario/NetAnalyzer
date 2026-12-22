@@ -126,6 +126,7 @@
     <string name="mdns">mDNS</string>
     <string name="ssdp">SSDP</string>
     <string name="netbios">NetBIOS</string>
+    <string name="wsd">WSD</string>
     <string name="ports_to_scan">Puertos a escanear</string>
     <string name="ports_100">100</string>
     <string name="ports_500">500</string>
@@ -159,4 +160,8 @@
     <string name="bottom_nav_menu_devices">Dispositivos</string>
     <string name="bottom_nav_menu_home">Inicio</string>
     <string name="settings_theme_amoled">Amoled</string>
+    <string name="wsd_timeout_total_hint">Tiempo de escucha (ms)</string>
+    <string name="wsd_socket_timeout_hint">Timeout de socket (ms)</string>
+    <string name="wsd_probe_delay_hint">Delay entre probes (ms)</string>
+    <string name="wsd_include_onvif_label">Incluir probe ONVIF (cámaras IP)</string>
 </resources>

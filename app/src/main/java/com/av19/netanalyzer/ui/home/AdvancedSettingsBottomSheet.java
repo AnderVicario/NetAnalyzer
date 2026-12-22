@@ -74,17 +74,19 @@ public class AdvancedSettingsBottomSheet extends BottomSheetDialogFragment
         MaterialButton btnMdns = v.findViewById(R.id.btn_method_mdns);
         MaterialButton btnSsdp = v.findViewById(R.id.btn_method_ssdp);
         MaterialButton btnNetbios = v.findViewById(R.id.btn_method_netbios);
+        MaterialButton btnWsd = v.findViewById(R.id.btn_method_wsd);
         ImageButton btnImport = v.findViewById(R.id.btn_import);
         ImageButton btnExport = v.findViewById(R.id.btn_export);
         groupPorts = v.findViewById(R.id.toggle_group_ports);
 
-        methodButtons = Arrays.asList(btnArp, btnTcp, btnIcmp, btnMdns, btnSsdp, btnNetbios);
+        methodButtons = Arrays.asList(btnArp, btnTcp, btnIcmp, btnMdns, btnSsdp, btnNetbios, btnWsd);
 
         // Tooltips
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             btnTcp.setTooltipText(getString(R.string.adv_settings_long_press));
             btnIcmp.setTooltipText(getString(R.string.adv_settings_long_press));
             btnSsdp.setTooltipText(getString(R.string.adv_settings_long_press));
+            btnWsd.setTooltipText(getString(R.string.adv_settings_long_press));
         }
 
         // AUTO listener
@@ -145,6 +147,7 @@ public class AdvancedSettingsBottomSheet extends BottomSheetDialogFragment
         btnTcp.setOnLongClickListener(longClickListener);
         btnIcmp.setOnLongClickListener(longClickListener);
         btnSsdp.setOnLongClickListener(longClickListener);
+        btnWsd.setOnLongClickListener(longClickListener);
 
         // Export / Import (solo ajustes avanzados)
         btnExport.setOnClickListener(view -> {
@@ -218,6 +221,7 @@ public class AdvancedSettingsBottomSheet extends BottomSheetDialogFragment
         if (id == R.id.btn_method_mdns) return "MDNS";
         if (id == R.id.btn_method_ssdp) return "SSDP";
         if (id == R.id.btn_method_netbios) return "NETBIOS";
+        if (id == R.id.btn_method_wsd) return "WSD";
         return "AUTO";
     }
 

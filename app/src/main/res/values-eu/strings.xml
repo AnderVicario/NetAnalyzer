@@ -125,6 +125,7 @@
     <string name="mdns">mDNS</string>
     <string name="ssdp">SSDP</string>
     <string name="netbios">NetBIOS</string>
+    <string name="wsd">WSD</string>
     <string name="ports_to_scan">Eskaneatzeko portuak</string>
     <string name="ports_100">100</string>
     <string name="ports_500">500</string>
@@ -158,4 +159,8 @@
     <string name="bottom_nav_menu_devices">Gailuak</string>
     <string name="bottom_nav_menu_home">Hasiera</string>
     <string name="settings_theme_amoled">Amoled</string>
+    <string name="wsd_timeout_total_hint">Entzuteko denbora (ms)</string>
+    <string name="wsd_socket_timeout_hint">Socket timeout-a (ms)</string>
+    <string name="wsd_probe_delay_hint">Probe-en arteko atzerapena (ms)</string>
+    <string name="wsd_include_onvif_label">Sartu ONVIF probe-a (IP kamerak)</string>
 </resources>

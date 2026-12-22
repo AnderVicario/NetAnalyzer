@@ -15,6 +15,7 @@ import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.appcompat.widget.SwitchCompat;
 import androidx.fragment.app.DialogFragment;
 import androidx.fragment.app.Fragment;
 
@@ -121,6 +122,8 @@ public class MethodConfigDialogFragment extends DialogFragment {
                 return LayoutInflater.from(context).inflate(R.layout.dialog_icmp_config, null);
             case "SSDP":
                 return LayoutInflater.from(context).inflate(R.layout.dialog_ssdp_config, null);
+            case "WSD":
+                return LayoutInflater.from(context).inflate(R.layout.dialog_wsd_config, null);
             default:
                 return null;
         }
@@ -151,6 +154,18 @@ public class MethodConfigDialogFragment extends DialogFragment {
                 ((EditText) view.findViewById(R.id.ssdp_socket_timeout)).setText(pm.getMethodParam("ssdp", "socket_timeout", defaultSocket));
                 ((EditText) view.findViewById(R.id.ssdp_http_timeout)).setText(pm.getMethodParam("ssdp", "http_timeout", defaultHttp));
                 ((EditText) view.findViewById(R.id.ssdp_search_delay)).setText(pm.getMethodParam("ssdp", "search_delay", defaultDelay));
+                break;
+            case "WSD":
+                Resources resWsd = requireContext().getResources();
+                String wsdDefaultTotal = String.valueOf(resWsd.getInteger(R.integer.wsd_timeout_total_default));
+                String wsdDefaultSocket = String.valueOf(resWsd.getInteger(R.integer.wsd_socket_timeout_default));
+                String wsdDefaultDelay = String.valueOf(resWsd.getInteger(R.integer.wsd_probe_delay_default));
+
+                ((EditText) view.findViewById(R.id.wsd_timeout_total)).setText(pm.getMethodParam("wsd", "timeout_total", wsdDefaultTotal));
+                ((EditText) view.findViewById(R.id.wsd_socket_timeout)).setText(pm.getMethodParam("wsd", "socket_timeout", wsdDefaultSocket));
+                ((EditText) view.findViewById(R.id.wsd_probe_delay)).setText(pm.getMethodParam("wsd", "probe_delay", wsdDefaultDelay));
+                ((SwitchCompat) view.findViewById(R.id.wsd_include_onvif)).setChecked(
+                        Boolean.parseBoolean(pm.getMethodParam("wsd", "include_onvif", "true")));
                 break;
         }
     }
@@ -196,6 +211,14 @@ public class MethodConfigDialogFragment extends DialogFragment {
                 pm.setMethodParam("ssdp", "socket_timeout", ((EditText) view.findViewById(R.id.ssdp_socket_timeout)).getText().toString());
                 pm.setMethodParam("ssdp", "http_timeout", ((EditText) view.findViewById(R.id.ssdp_http_timeout)).getText().toString());
                 pm.setMethodParam("ssdp", "search_delay", ((EditText) view.findViewById(R.id.ssdp_search_delay)).getText().toString());
+                break;
+
+            case "WSD":
+                pm.setMethodParam("wsd", "timeout_total", ((EditText) view.findViewById(R.id.wsd_timeout_total)).getText().toString());
+                pm.setMethodParam("wsd", "socket_timeout", ((EditText) view.findViewById(R.id.wsd_socket_timeout)).getText().toString());
+                pm.setMethodParam("wsd", "probe_delay", ((EditText) view.findViewById(R.id.wsd_probe_delay)).getText().toString());
+                SwitchCompat onvifSwitch = view.findViewById(R.id.wsd_include_onvif);
+                pm.setMethodParam("wsd", "include_onvif", String.valueOf(onvifSwitch.isChecked()));
                 break;
         }
     }

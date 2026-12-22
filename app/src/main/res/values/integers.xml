@@ -39,4 +39,16 @@
     <integer name="ssdp_search_delay_default">50</integer>
     <integer name="ssdp_search_delay_min">0</integer>
     <integer name="ssdp_search_delay_max">500</integer>
+    <!-- Parámetros WS-Discovery -->
+    <integer name="wsd_timeout_total_default">5000</integer>
+    <integer name="wsd_timeout_total_min">1000</integer>
+    <integer name="wsd_timeout_total_max">30000</integer>
+
+    <integer name="wsd_socket_timeout_default">1000</integer>
+    <integer name="wsd_socket_timeout_min">200</integer>
+    <integer name="wsd_socket_timeout_max">10000</integer>
+
+    <integer name="wsd_probe_delay_default">50</integer>
+    <integer name="wsd_probe_delay_min">0</integer>
+    <integer name="wsd_probe_delay_max">500</integer>
 </resources>

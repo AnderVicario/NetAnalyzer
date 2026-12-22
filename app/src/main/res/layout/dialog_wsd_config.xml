@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="16dp">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:alpha="0.7"
+        android:paddingLeft="8dp"
+        android:paddingBottom="6dp"
+        android:text="@string/wsd_timeout_total_hint"
+        android:textColor="?attr/colorOnSurface" />
+
+    <EditText
+        android:id="@+id/wsd_timeout_total"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/edit_text_border"
+        android:hint="@integer/wsd_timeout_total_default"
+        android:inputType="number"
+        android:padding="12dp"
+        android:textColor="?attr/colorOnSurface" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:alpha="0.7"
+        android:paddingLeft="8dp"
+        android:paddingTop="6dp"
+        android:text="@string/wsd_socket_timeout_hint"
+        android:textColor="?attr/colorOnSurface" />
+
+    <EditText
+        android:id="@+id/wsd_socket_timeout"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:background="@drawable/edit_text_border"
+        android:hint="@integer/wsd_socket_timeout_default"
+        android:inputType="number"
+        android:padding="12dp"
+        android:textColor="?attr/colorOnSurface" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:alpha="0.7"
+        android:paddingLeft="8dp"
+        android:paddingTop="6dp"
+        android:text="@string/wsd_probe_delay_hint"
+        android:textColor="?attr/colorOnSurface" />
+
+    <EditText
+        android:id="@+id/wsd_probe_delay"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:background="@drawable/edit_text_border"
+        android:hint="@integer/wsd_probe_delay_default"
+        android:inputType="number"
+        android:padding="12dp"
+        android:textColor="?attr/colorOnSurface" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingLeft="8dp">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:alpha="0.85"
+            android:text="@string/wsd_include_onvif_label"
+            android:textColor="?attr/colorOnSurface" />
+
+        <androidx.appcompat.widget.SwitchCompat
+            android:id="@+id/wsd_include_onvif"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:checked="true" />
+
+    </LinearLayout>
+
+</LinearLayout>

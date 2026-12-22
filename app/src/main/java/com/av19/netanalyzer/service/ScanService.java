@@ -37,6 +37,7 @@ import com.av19.netanalyzer.discovery.MDNSDiscovery;
 import com.av19.netanalyzer.discovery.NetBIOSDiscovery;
 import com.av19.netanalyzer.discovery.SSDPDiscovery;
 import com.av19.netanalyzer.discovery.TCPDiscovery;
+import com.av19.netanalyzer.discovery.WSDiscovery;
 import com.av19.netanalyzer.repository.ScanRepository;
 import com.av19.netanalyzer.scanner.NetworkScanner;
 import com.av19.netanalyzer.utils.CancellationToken;
@@ -90,6 +91,7 @@ public class ScanService extends Service {
     }
 
     private void startScan(String scanMethod, int[] ports) {
+        discoveredDevices.clear();
         OpenRouterApiClient.getInstance(this);
         cancellationToken = new CancellationToken();
         this.scanStartTime = System.currentTimeMillis();
@@ -124,6 +126,9 @@ public class ScanService extends Service {
                     break;
                 case "NETBIOS":
                     networkScanner.addMethod(new NetBIOSDiscovery());
+                    break;
+                case "WSD":
+                    networkScanner.addMethod(new WSDiscovery(this));
                     break;
             }
         }
@@ -302,6 +307,7 @@ public class ScanService extends Service {
             methods.add("MDNS");
             methods.add("SSDP");
             methods.add("NETBIOS");
+            methods.add("WSD");
             if (android.os.Build.VERSION.SDK_INT < 29) {
                 methods.add("ARP");
             }
@@ -310,7 +316,7 @@ public class ScanService extends Service {
         String[] parts = method.split("[+,]");
         for (String part : parts) {
             String trimmed = part.trim().toUpperCase();
-            if (trimmed.equals("ARP") || trimmed.equals("ICMP") || trimmed.equals("TCP") || trimmed.equals("MDNS") || trimmed.equals("SSDP") || trimmed.equals("NETBIOS")) {
+            if (trimmed.equals("ARP") || trimmed.equals("ICMP") || trimmed.equals("TCP") || trimmed.equals("MDNS") || trimmed.equals("SSDP") || trimmed.equals("NETBIOS") || trimmed.equals("WSD")) {
                 methods.add(trimmed);
             }
         }
@@ -320,6 +326,7 @@ public class ScanService extends Service {
             methods.add("MDNS");
             methods.add("SSDP");
             methods.add("NETBIOS");
+            methods.add("WSD");
         }
         return methods;
     }

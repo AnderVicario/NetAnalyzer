@@ -378,6 +378,21 @@ public class PreferencesManagerTest {
     }
 
     @Test
+    public void importAdvancedSettings_acceptsWsdMethodAndParams() {
+        String json = "{\"version\":1,"
+                + "\"active_methods\":[\"WSD\"],"
+                + "\"method_params\":{\"wsd\":{\"timeout_total\":\"7000\",\"socket_timeout\":\"1200\",\"probe_delay\":\"100\",\"include_onvif\":\"false\"}},"
+                + "\"scan_level\":\"100\"}";
+
+        assertTrue(preferencesManager.importAdvancedSettings(json));
+        assertEquals(List.of("WSD"), preferencesManager.getActiveMethods());
+        assertEquals("7000", preferencesManager.getMethodParam("wsd", "timeout_total", ""));
+        assertEquals("1200", preferencesManager.getMethodParam("wsd", "socket_timeout", ""));
+        assertEquals("100", preferencesManager.getMethodParam("wsd", "probe_delay", ""));
+        assertEquals("false", preferencesManager.getMethodParam("wsd", "include_onvif", "true"));
+    }
+
+    @Test
     public void importAdvancedSettings_invalidActiveMethods_returnsFalse() {
         // "INVALID" no es un método válido
         assertFalse(preferencesManager.importAdvancedSettings(
