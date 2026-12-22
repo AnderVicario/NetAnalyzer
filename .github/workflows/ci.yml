@@ -1,0 +1,39 @@
+name: Android CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  unit-tests-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Validate docker-lab Python and JSON files
+        run: |
+          python3 -m py_compile docker-lab/device/device_sim.py docker-lab/verifier/verify_lab.py docker-lab/evaluate_phone_scan.py docker-lab/format_benchmark_report.py
+          python3 -c "import glob, json; [json.load(open(f)) for f in glob.glob('docker-lab/**/*.json', recursive=True)]; print('All JSON files valid')"
+
+      - name: Run unit tests (includes LabProfilesValidationTest)
+        run: ./gradlew testDebugUnitTest
+
+      - name: Build Debug APK
+        run: ./gradlew assembleDebug
+
+      - name: Upload unit test report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-reports
+          path: app/build/reports/tests/testDebugUnitTest/

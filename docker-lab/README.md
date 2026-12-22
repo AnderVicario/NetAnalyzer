@@ -1,0 +1,97 @@
+# Laboratorio Docker (`macvlan`) para NetAnalyzer
+
+Entorno de simulación con 7 dispositivos "reales" en la LAN local (`192.168.0.221`–`192.168.0.227`) usando Docker `macvlan`, accesible directamente desde un móvil físico conectado al mismo Wi-Fi.
+
+## Dispositivos simulados
+
+| Dispositivo | IP | MAC | TTL | ICMP | Puertos TCP | Protocolos |
+|---|---|---|---:|---:|---|---|
+| `win-workstation` | `192.168.0.221` | `02:42:AC:10:00:01` | 128 | Sí | 445, 3389, 5357 | ICMP, TCP, NetBIOS (`WORKSTATION-01`), WSD (`pub:Computer`) |
+| `onvif-camera` | `192.168.0.222` | `02:42:AC:10:00:02` | 64 | **No** | 80, 554, 8080 | TCP, WSD ONVIF (`NetworkVideoTransmitter`, solo si `include_onvif=true`) |
+| `wsd-printer` | `192.168.0.223` | `02:42:AC:10:00:03` | 64 | Sí | 80, 443, 631, 9100 | ICMP, TCP, WSD (`PrintDeviceType`), mDNS (`_ipp._tcp`, `_http._tcp`) |
+| `smart-tv` | `192.168.0.224` | `02:42:AC:10:00:04` | 64 | Sí | 8008, 8443 | ICMP, SSDP (`MediaRenderer:1`, `dial:1`), mDNS (`_googlecast._tcp`) |
+| `linux-nas` | `192.168.0.225` | `02:42:AC:10:00:05` | 64 | Sí | 22, 80, 443, 445, 5000 | ICMP, TCP, mDNS (`_smb`, `_ssh`, `_http`), SSDP (`ContentDirectory:1`), NetBIOS (`SYNOLOGY-NAS`) |
+| `cisco-switch` | `192.168.0.226` | `02:42:AC:10:00:06` | **255** | Sí | 22, 80, 443 | ICMP (TTL=255), TCP |
+| `stealth-web` | `192.168.0.227` | `02:42:AC:10:00:07` | 64 | **No** | 80, 443 | **Solo TCP** (control) |
+
+## Uso
+
+### 1. Configurar `.env` y levantar el laboratorio
+En un clon nuevo, copia la plantilla y ajusta tu interfaz de red / subred si hace falta:
+```bash
+cp docker-lab/.env.example docker-lab/.env
+```
+Luego levanta el laboratorio:
+```bash
+docker compose -f docker-lab/docker-compose.yml up -d --build
+```
+
+### 2. Verificar detectabilidad con `nmap` (desde dentro de `macvlan`)
+En Linux, el host no puede comunicarse directamente con sus propios contenedores `macvlan`. Para verificar los 7 dispositivos con `nmap` y sondas reales:
+```bash
+docker compose -f docker-lab/docker-compose.yml --profile verify run --rm lab-verifier
+```
+
+### 3. Probar desde el móvil y medir eficiencia
+1. Abre **NetAnalyzer** en el móvil conectado al Wi-Fi de la misma LAN.
+2. Lanza un escaneo (`AUTO` o seleccionando métodos concretos como `WSD`, `TCP`, etc.).
+3. Evalúa el último escaneo automáticamente por ADB contra `ground_truth.json`:
+   ```bash
+   python3 docker-lab/evaluate_phone_scan.py
+   ```
+   O usando un JSON exportado desde la app:
+   ```bash
+   python3 docker-lab/evaluate_phone_scan.py --file scan_export.json
+   ```
+
+### 4. Benchmark automático completo (1 comando)
+Incluye tests unitarios JVM, arranque del laboratorio Docker, verificación `nmap`, ejecución de los **7 perfiles de configuración avanzada** reales en el móvil (`LabBenchmarkInstrumentedTest`), tabla Markdown de resultados y limpieza automática:
+
+```bash
+./gradlew labBenchmark
+# o directamente:
+./docker-lab/run_benchmark.sh
+```
+
+Para ejecutar un único perfil rápido (por ejemplo, al tocar `WSDiscovery`):
+```bash
+./gradlew labBenchmark -Pprofile=wsd_onvif_on
+# o:
+./docker-lab/run_benchmark.sh --profile wsd_onvif_on
+```
+
+Opciones útiles: `--skip-unit-tests`, `--skip-nmap`, `--keep-lab` (o `-PskipUnitTests=true`, `-PskipNmap=true`, `-PkeepLab=true`).
+
+Los reportes se generan en `docker-lab/reports/latest_report.md`, `latest_report.json` e histórico acumulado en `history.csv` (ignorados por Git).
+
+### 5. Perfiles incluidos (`docker-lab/profiles/`)
+Todos los archivos JSON son **100 % compatibles** con el botón **Importar** de la configuración avanzada de la app:
+- `all_1000.json` — todos los métodos + top 1000 puertos (espera 7/7, puertos y metadatos)
+- `auto.json` — modo `AUTO` (espera 6/7; `stealth-web` excluido)
+- `wsd_onvif_on.json` — solo `WSD` con ONVIF activo (espera 3/7 incl. `onvif-camera`)
+- `wsd_onvif_off.json` — solo `WSD` con ONVIF desactivado (espera 2/7; `onvif-camera` **no** debe aparecer)
+- `icmp_only.json` — solo `ICMP` (espera 5/7 con TTL exactos)
+- `tcp_only.json` — solo `TCP` en puerto 80 (espera 5/7 incl. `stealth-web`)
+- `multicast_only.json` — `MDNS`, `SSDP`, `WSD` (espera 5/7)
+
+Las aserciones de cada perfil viven por separado en `docker-lab/profiles/expectations.json`.
+
+### 6. Git hook `pre-push`
+Para ejecutar el benchmark automáticamente antes de cada `git push`:
+```bash
+./scripts/install-hooks.sh
+```
+Si en algún push puntual no tienes el móvil conectado, puedes ejecutar solo los tests unitarios:
+```bash
+SKIP_LAB_BENCHMARK=1 git push
+```
+
+### 7. GitHub Actions
+El repositorio incluye únicamente [ci.yml](../.github/workflows/ci.yml) en `ubuntu-latest` para cada `push` y `pull_request` (valida JSON/Python, ejecuta `testDebugUnitTest` incl. `LabProfilesValidationTest` y compila el APK debug).
+
+Las pruebas reales de red con Docker `macvlan` y el móvil físico se ejecutan en local mediante `./gradlew labBenchmark` y se exigen automáticamente en cada `git push` gracias al hook `pre-push`.
+
+### 8. Apagar y limpiar manualmente
+```bash
+docker compose -f docker-lab/docker-compose.yml down
+```

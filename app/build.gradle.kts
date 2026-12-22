@@ -88,6 +88,26 @@ android {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
+
+    sourceSets {
+        getByName("androidTest") {
+            assets.srcDir(layout.buildDirectory.dir("generated/labAssets"))
+        }
+    }
+}
+
+val syncLabBenchmarkAssets by tasks.registering(Sync::class) {
+    from(rootProject.file("docker-lab/ground_truth.json"))
+    from(rootProject.file("docker-lab/profiles")) {
+        include("*.json")
+    }
+    into(layout.buildDirectory.dir("generated/labAssets/lab"))
+}
+
+tasks.matching {
+    it.name.contains("AndroidTestAssets")
+}.configureEach {
+    dependsOn(syncLabBenchmarkAssets)
 }
 
 dependencies {

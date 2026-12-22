@@ -1,0 +1,159 @@
+{
+  "profiles": [
+    {
+      "name": "all_1000",
+      "description": "All discovery methods with top 1000 ports",
+      "must_find": [
+        "192.168.0.221",
+        "192.168.0.222",
+        "192.168.0.223",
+        "192.168.0.224",
+        "192.168.0.225",
+        "192.168.0.226",
+        "192.168.0.227"
+      ],
+      "must_not_find": [],
+      "check_ports": true,
+      "check_metadata": true,
+      "check_ttl": true,
+      "max_duration_sec": 150
+    },
+    {
+      "name": "auto",
+      "description": "Default AUTO profile (ICMP, mDNS, SSDP, NetBIOS, WSD)",
+      "must_find": [
+        "192.168.0.221",
+        "192.168.0.222",
+        "192.168.0.223",
+        "192.168.0.224",
+        "192.168.0.225",
+        "192.168.0.226"
+      ],
+      "must_not_find": [
+        "192.168.0.227"
+      ],
+      "check_ports": false,
+      "check_metadata": true,
+      "check_ttl": true,
+      "max_duration_sec": 120
+    },
+    {
+      "name": "wsd_onvif_on",
+      "description": "WS-Discovery only with ONVIF probe enabled",
+      "must_find": [
+        "192.168.0.221",
+        "192.168.0.222",
+        "192.168.0.223"
+      ],
+      "must_not_find": [
+        "192.168.0.224",
+        "192.168.0.225",
+        "192.168.0.226",
+        "192.168.0.227"
+      ],
+      "check_ports": false,
+      "check_metadata": false,
+      "check_ttl": false,
+      "expected_fields": {
+        "192.168.0.221": {
+          "os": "Windows"
+        },
+        "192.168.0.222": {
+          "hostname": "Front Door Cam",
+          "model": "IPC-HDW2431T",
+          "vendor": "Hikvision",
+          "mac": "02:42:AC:10:00:02"
+        },
+        "192.168.0.223": {
+          "hostname": "wsd-printer",
+          "model": "HP LaserJet Pro M404dn"
+        }
+      },
+      "max_duration_sec": 60
+    },
+    {
+      "name": "wsd_onvif_off",
+      "description": "WS-Discovery only with ONVIF probe disabled",
+      "must_find": [
+        "192.168.0.221",
+        "192.168.0.223"
+      ],
+      "must_not_find": [
+        "192.168.0.222",
+        "192.168.0.224",
+        "192.168.0.225",
+        "192.168.0.226",
+        "192.168.0.227"
+      ],
+      "check_ports": false,
+      "check_metadata": false,
+      "check_ttl": false,
+      "expected_fields": {
+        "192.168.0.221": {
+          "os": "Windows"
+        },
+        "192.168.0.223": {
+          "hostname": "wsd-printer"
+        }
+      },
+      "max_duration_sec": 60
+    },
+    {
+      "name": "icmp_only",
+      "description": "ICMP ping only (verifies TTL fingerprinting and firewall filtering)",
+      "must_find": [
+        "192.168.0.221",
+        "192.168.0.223",
+        "192.168.0.224",
+        "192.168.0.225",
+        "192.168.0.226"
+      ],
+      "must_not_find": [
+        "192.168.0.222",
+        "192.168.0.227"
+      ],
+      "check_ports": false,
+      "check_metadata": false,
+      "check_ttl": true,
+      "max_duration_sec": 90
+    },
+    {
+      "name": "tcp_only",
+      "description": "TCP connect on port 80 (verifies stealth host discovery)",
+      "must_find": [
+        "192.168.0.222",
+        "192.168.0.223",
+        "192.168.0.225",
+        "192.168.0.226",
+        "192.168.0.227"
+      ],
+      "must_not_find": [
+        "192.168.0.221",
+        "192.168.0.224"
+      ],
+      "check_ports": false,
+      "check_metadata": false,
+      "check_ttl": false,
+      "max_duration_sec": 90
+    },
+    {
+      "name": "multicast_only",
+      "description": "Multicast protocols only (mDNS, SSDP, WSD)",
+      "must_find": [
+        "192.168.0.221",
+        "192.168.0.222",
+        "192.168.0.223",
+        "192.168.0.224",
+        "192.168.0.225"
+      ],
+      "must_not_find": [
+        "192.168.0.226",
+        "192.168.0.227"
+      ],
+      "check_ports": false,
+      "check_metadata": false,
+      "check_ttl": false,
+      "max_duration_sec": 90
+    }
+  ]
+}

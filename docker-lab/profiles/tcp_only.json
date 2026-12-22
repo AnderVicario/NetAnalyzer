@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "active_methods": ["TCP"],
+  "method_params": {
+    "tcp": {
+      "threads": "30",
+      "ports": "[{\"port\":80,\"timeout\":300}]"
+    }
+  },
+  "scan_level": "100"
+}

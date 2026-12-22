@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "active_methods": ["ICMP"],
+  "method_params": {},
+  "scan_level": "100"
+}

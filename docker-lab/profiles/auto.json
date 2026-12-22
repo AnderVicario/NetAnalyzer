@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "active_methods": ["AUTO"],
+  "method_params": {
+    "wsd": {
+      "timeout_total": "5000",
+      "socket_timeout": "1000",
+      "probe_delay": "50",
+      "include_onvif": "true"
+    }
+  },
+  "scan_level": "100"
+}

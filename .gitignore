@@ -13,3 +13,7 @@
 .externalNativeBuild
 .cxx
 local.properties
+/docker-lab/reports/
+/docker-lab/.env
+**/__pycache__/
+*.pyc

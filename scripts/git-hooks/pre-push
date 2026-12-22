@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(git rev-parse --show-toplevel)"
+cd "$ROOT_DIR"
+
+if [[ "${SKIP_LAB_BENCHMARK:-0}" == "1" ]]; then
+  echo "[pre-push] SKIP_LAB_BENCHMARK=1 -> running JVM unit tests only..."
+  GRADLE_JAVA_ARG=""
+  if [[ -d "/usr/lib/jvm/java-21-openjdk" ]]; then
+    GRADLE_JAVA_ARG="-Dorg.gradle.java.home=/usr/lib/jvm/java-21-openjdk"
+  elif [[ -d "/usr/lib/jvm/java-17-openjdk" ]]; then
+    GRADLE_JAVA_ARG="-Dorg.gradle.java.home=/usr/lib/jvm/java-17-openjdk"
+  fi
+  exec ./gradlew testDebugUnitTest ${GRADLE_JAVA_ARG:+"$GRADLE_JAVA_ARG"}
+fi
+
+echo "[pre-push] Running full NetAnalyzer lab benchmark (unit tests + Docker + nmap + phone)..."
+echo "[pre-push] Tip: use SKIP_LAB_BENCHMARK=1 git push to run unit tests only."
+exec "$ROOT_DIR/docker-lab/run_benchmark.sh"

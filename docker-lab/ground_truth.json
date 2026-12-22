@@ -1,0 +1,120 @@
+{
+  "subnet": "192.168.0.0/24",
+  "devices": [
+    {
+      "name": "win-workstation",
+      "ip": "192.168.0.221",
+      "mac": "02:42:AC:10:00:01",
+      "ttl": 128,
+      "icmp": true,
+      "expected_ports": [445, 3389, 5357],
+      "protocols": ["ICMP", "TCP", "NETBIOS", "WSD"],
+      "expected_hostname": "WORKSTATION-01",
+      "expected_os": "Windows",
+      "expected_model": null,
+      "expected_vendor": null,
+      "expected_device_type": null,
+      "netbios_name": "WORKSTATION-01",
+      "wsd_profile": "windows"
+    },
+    {
+      "name": "onvif-camera",
+      "ip": "192.168.0.222",
+      "mac": "02:42:AC:10:00:02",
+      "ttl": 64,
+      "icmp": false,
+      "expected_ports": [80, 554, 8080],
+      "protocols": ["TCP", "WSD"],
+      "expected_hostname": "Front Door Cam",
+      "expected_os": null,
+      "expected_model": "IPC-HDW2431T",
+      "expected_vendor": "Hikvision",
+      "expected_device_type": "IP Camera (ONVIF)",
+      "wsd_profile": "onvif"
+    },
+    {
+      "name": "wsd-printer",
+      "ip": "192.168.0.223",
+      "mac": "02:42:AC:10:00:03",
+      "ttl": 64,
+      "icmp": true,
+      "expected_ports": [80, 443, 631, 9100],
+      "protocols": ["ICMP", "TCP", "WSD", "MDNS"],
+      "expected_hostname": "wsd-printer",
+      "expected_os": null,
+      "expected_model": "HP LaserJet Pro M404dn",
+      "expected_vendor": null,
+      "expected_device_type": "Printer (WSD)",
+      "wsd_profile": "printer",
+      "mdns_services": ["_ipp._tcp", "_http._tcp"]
+    },
+    {
+      "name": "smart-tv",
+      "ip": "192.168.0.224",
+      "mac": "02:42:AC:10:00:04",
+      "ttl": 64,
+      "icmp": true,
+      "expected_ports": [8008, 8443],
+      "protocols": ["ICMP", "SSDP", "MDNS"],
+      "expected_hostname": "LivingRoom TV",
+      "expected_os": "Linux/5.15",
+      "expected_model": "LivingRoom TV",
+      "expected_vendor": null,
+      "expected_device_type": null,
+      "ssdp_st": [
+        "urn:schemas-upnp-org:device:MediaRenderer:1",
+        "urn:dial-multiscreen-org:service:dial:1"
+      ],
+      "ssdp_location": "http://192.168.0.224:8008/description.xml",
+      "mdns_services": ["_googlecast._tcp"]
+    },
+    {
+      "name": "linux-nas",
+      "ip": "192.168.0.225",
+      "mac": "02:42:AC:10:00:05",
+      "ttl": 64,
+      "icmp": true,
+      "expected_ports": [22, 80, 443, 445, 5000],
+      "protocols": ["ICMP", "TCP", "MDNS", "SSDP", "NETBIOS"],
+      "expected_hostname": "SYNOLOGY-NAS",
+      "expected_os": null,
+      "expected_model": "Synology DS920+",
+      "expected_vendor": null,
+      "expected_device_type": null,
+      "netbios_name": "SYNOLOGY-NAS",
+      "ssdp_st": [
+        "urn:schemas-upnp-org:service:ContentDirectory:1"
+      ],
+      "ssdp_location": "http://192.168.0.225:5000/description.xml",
+      "mdns_services": ["_smb._tcp", "_ssh._tcp", "_http._tcp"]
+    },
+    {
+      "name": "cisco-switch",
+      "ip": "192.168.0.226",
+      "mac": "02:42:AC:10:00:06",
+      "ttl": 255,
+      "icmp": true,
+      "expected_ports": [22, 80, 443],
+      "protocols": ["ICMP", "TCP"],
+      "expected_hostname": null,
+      "expected_os": "Solaris / AIX / Cisco",
+      "expected_model": null,
+      "expected_vendor": null,
+      "expected_device_type": null
+    },
+    {
+      "name": "stealth-web",
+      "ip": "192.168.0.227",
+      "mac": "02:42:AC:10:00:07",
+      "ttl": 64,
+      "icmp": false,
+      "expected_ports": [80, 443],
+      "protocols": ["TCP"],
+      "expected_hostname": null,
+      "expected_os": null,
+      "expected_model": null,
+      "expected_vendor": null,
+      "expected_device_type": null
+    }
+  ]
+}

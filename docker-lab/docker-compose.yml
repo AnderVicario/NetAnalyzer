@@ -1,0 +1,159 @@
+services:
+  win-workstation:
+    build: ./device
+    container_name: lab-win-workstation
+    hostname: workstation-01
+    restart: unless-stopped
+    mac_address: 02:42:ac:10:00:01
+    sysctls:
+      net.ipv4.ip_default_ttl: 128
+    environment:
+      DEVICE_IP: 192.168.0.221
+      DEVICE_MAC: 02:42:AC:10:00:01
+      DEVICE_HOSTNAME: workstation-01
+      TCP_PORTS: 445,3389,5357
+      ENABLE_WSD: "true"
+      WSD_PROFILE: windows
+      ENABLE_NETBIOS: "true"
+      NETBIOS_NAME: WORKSTATION-01
+    networks:
+      lan_lab:
+        ipv4_address: 192.168.0.221
+
+  onvif-camera:
+    build: ./device
+    container_name: lab-onvif-camera
+    hostname: onvif-camera
+    restart: unless-stopped
+    mac_address: 02:42:ac:10:00:02
+    sysctls:
+      net.ipv4.ip_default_ttl: 64
+      net.ipv4.icmp_echo_ignore_all: 1
+    environment:
+      DEVICE_IP: 192.168.0.222
+      DEVICE_MAC: 02:42:AC:10:00:02
+      DEVICE_HOSTNAME: onvif-camera
+      TCP_PORTS: 80,554,8080
+      ENABLE_WSD: "true"
+      WSD_PROFILE: onvif
+    networks:
+      lan_lab:
+        ipv4_address: 192.168.0.222
+
+  wsd-printer:
+    build: ./device
+    container_name: lab-wsd-printer
+    hostname: wsd-printer
+    restart: unless-stopped
+    mac_address: 02:42:ac:10:00:03
+    sysctls:
+      net.ipv4.ip_default_ttl: 64
+    environment:
+      DEVICE_IP: 192.168.0.223
+      DEVICE_MAC: 02:42:AC:10:00:03
+      DEVICE_HOSTNAME: wsd-printer
+      TCP_PORTS: 80,443,631,9100
+      ENABLE_WSD: "true"
+      WSD_PROFILE: printer
+      MDNS_SERVICES: "HP LaserJet Pro|_ipp._tcp|631|md=HP LaserJet Pro M404dn;Printer Web|_http._tcp|80|md=HP LaserJet Pro M404dn"
+    networks:
+      lan_lab:
+        ipv4_address: 192.168.0.223
+
+  smart-tv:
+    build: ./device
+    container_name: lab-smart-tv
+    hostname: livingroom-tv
+    restart: unless-stopped
+    mac_address: 02:42:ac:10:00:04
+    sysctls:
+      net.ipv4.ip_default_ttl: 64
+    environment:
+      DEVICE_IP: 192.168.0.224
+      DEVICE_MAC: 02:42:AC:10:00:04
+      DEVICE_HOSTNAME: livingroom-tv
+      TCP_PORTS: 8008,8443
+      ENABLE_SSDP: "true"
+      SSDP_PROFILE: smart-tv
+      MDNS_SERVICES: "LivingRoom TV|_googlecast._tcp|8008|md=LivingRoom TV"
+    networks:
+      lan_lab:
+        ipv4_address: 192.168.0.224
+
+  linux-nas:
+    build: ./device
+    container_name: lab-linux-nas
+    hostname: synology-nas
+    restart: unless-stopped
+    mac_address: 02:42:ac:10:00:05
+    sysctls:
+      net.ipv4.ip_default_ttl: 64
+    environment:
+      DEVICE_IP: 192.168.0.225
+      DEVICE_MAC: 02:42:AC:10:00:05
+      DEVICE_HOSTNAME: synology-nas
+      TCP_PORTS: 22,80,443,445,5000
+      ENABLE_SSDP: "true"
+      SSDP_PROFILE: linux-nas
+      ENABLE_NETBIOS: "true"
+      NETBIOS_NAME: SYNOLOGY-NAS
+      MDNS_SERVICES: "Synology SMB|_smb._tcp|445|md=Synology DS920+;Synology SSH|_ssh._tcp|22|md=Synology DS920+;Synology DSM|_http._tcp|5000|md=Synology DS920+"
+    networks:
+      lan_lab:
+        ipv4_address: 192.168.0.225
+
+  cisco-switch:
+    build: ./device
+    container_name: lab-cisco-switch
+    hostname: cisco-switch
+    restart: unless-stopped
+    mac_address: 02:42:ac:10:00:06
+    sysctls:
+      net.ipv4.ip_default_ttl: 255
+    environment:
+      DEVICE_IP: 192.168.0.226
+      DEVICE_MAC: 02:42:AC:10:00:06
+      DEVICE_HOSTNAME: cisco-switch
+      TCP_PORTS: 22,80,443
+    networks:
+      lan_lab:
+        ipv4_address: 192.168.0.226
+
+  stealth-web:
+    build: ./device
+    container_name: lab-stealth-web
+    hostname: stealth-web
+    restart: unless-stopped
+    mac_address: 02:42:ac:10:00:07
+    sysctls:
+      net.ipv4.ip_default_ttl: 64
+      net.ipv4.icmp_echo_ignore_all: 1
+    environment:
+      DEVICE_IP: 192.168.0.227
+      DEVICE_MAC: 02:42:AC:10:00:07
+      DEVICE_HOSTNAME: stealth-web
+      TCP_PORTS: 80,443
+    networks:
+      lan_lab:
+        ipv4_address: 192.168.0.227
+
+  lab-verifier:
+    build: ./verifier
+    container_name: lab-verifier
+    profiles: ["verify"]
+    volumes:
+      - ./ground_truth.json:/app/ground_truth.json:ro
+    networks:
+      lan_lab:
+        ipv4_address: 192.168.0.229
+
+networks:
+  lan_lab:
+    driver: macvlan
+    driver_opts:
+      parent: ${LAN_PARENT_IFACE}
+    ipam:
+      config:
+        - subnet: ${LAN_SUBNET}
+          gateway: ${LAN_GATEWAY}
+          ip_range: ${LAB_IP_RANGE}
