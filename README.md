@@ -27,6 +27,8 @@ Its operation is based on a flow of discovery, analysis, and enrichment:
    - **mDNS/DNS-SD**: multicast queries to resolve `.local` names and advertised services.
    - **SSDP (UPnP)**: sending `M-SEARCH` to obtain XML descriptions from IoT devices.
    - **NetBIOS**: NBSTAT queries for Windows environments.
+   - **WS-Discovery**: SOAP multicast probes to detect Windows devices, WSD printers, and ONVIF IP cameras.
+   - **SNMP**: UDP 161 queries (SNMPv2c with optional SNMPv1 fallback) to read MIB-2 `system` info from routers, switches, printers, and NAS devices.
 
 2. **Information fusion and correlation.** Results from all methods are consolidated into a thread-safe collection (`ListDeviceInfo`) that uses the IP address as the primary key. Each field (operating system, hostname, model, manufacturer) is wrapped in a `PriorityValue` with a confidence level, so the most reliable information prevails over less reliable data, regardless of the order in which results arrive.
 
@@ -43,7 +45,7 @@ Its operation is based on a flow of discovery, analysis, and enrichment:
 
 ## Main features
 
-- **Multiple device detection**: ARP, ICMP, TCP, mDNS, SSDP, and NetBIOS, executed in parallel.
+- **Multiple device detection**: ARP, ICMP, TCP, mDNS, SSDP, NetBIOS, WS-Discovery, and SNMP, executed in parallel.
 - **Smart data fusion**: avoids duplicates and resolves contradictions through priorities.
 - **Fingerprinting**: operating system estimation via TTL, manufacturer via MAC, and banner grabbing.
 - **AI enrichment**: semantic parsing of UPnP/SSDP devices via OpenRouter (optional).
@@ -66,7 +68,7 @@ The application follows a modular architecture inspired by **Clean Architecture*
 **Main technologies**:
 - Java + Android SDK (API 26+)
 - Java NIO (`SocketChannel` + `Selector`)
-- `NsdManager` and `MulticastSocket` for mDNS/SSDP
+- `NsdManager` and `MulticastSocket` for mDNS/SSDP/WS-Discovery
 - `OkHttp3` for HTTP calls (macvendors.com and OpenRouter)
 - `Gson` and `SharedPreferences` for lightweight persistence
 

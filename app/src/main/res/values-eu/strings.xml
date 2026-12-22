@@ -126,6 +126,7 @@
     <string name="ssdp">SSDP</string>
     <string name="netbios">NetBIOS</string>
     <string name="wsd">WSD</string>
+    <string name="snmp">SNMP</string>
     <string name="ports_to_scan">Eskaneatzeko portuak</string>
     <string name="ports_100">100</string>
     <string name="ports_500">500</string>
@@ -163,4 +164,23 @@
     <string name="wsd_socket_timeout_hint">Socket timeout-a (ms)</string>
     <string name="wsd_probe_delay_hint">Probe-en arteko atzerapena (ms)</string>
     <string name="wsd_include_onvif_label">Sartu ONVIF probe-a (IP kamerak)</string>
+    <string name="snmp_community_hint">Komunitatea(k) (komaz bereizita)</string>
+    <string name="snmp_timeout_hint">Host bakoitzeko timeout-a (ms)</string>
+    <string name="snmp_threads_hint">Hariak</string>
+    <string name="snmp_try_v1_label">Saiatu SNMPv1 bertsioarekin (gailu zaharrak)</string>
+    <string name="netbios_timeout_hint">Host bakoitzeko timeout-a (ms)</string>
+    <string name="netbios_threads_hint">Hariak</string>
+    <string name="netbios_retries_hint">Saiakera gehigarriak timeout ondoren</string>
+    <string name="netbios_include_workgroup_label">Jaso lan-taldea / domeinua</string>
+    <string name="mdns_service_type_timeout_hint">Zerbitzu bilaketa denbora (ms)</string>
+    <string name="mdns_instance_timeout_hint">Instantzia ebazpen denbora (ms)</string>
+    <string name="mdns_socket_timeout_hint">Socket timeout-a (ms)</string>
+    <string name="mdns_send_second_query_label">Birbidali kontsulta denboraren erdian</string>
+    <string name="scan_phase_discovery">1/2 FASEA · AURKIKUNTZA</string>
+    <string name="scan_phase_port_scan">2/2 FASEA · PORTUAK</string>
+    <plurals name="scan_open_ports_inline">
+        <item quantity="one">%1$s · %2$d portu ireki</item>
+        <item quantity="other">%1$s · %2$d portu ireki</item>
+    </plurals>
+    <string name="scan_ports_scanning_host">%1$s eskaneatzen…</string>
 </resources>

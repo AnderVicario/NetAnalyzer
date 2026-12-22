@@ -1,11 +1,14 @@
 package com.av19.netanalyzer.discovery;
 
+import android.content.Context;
 import android.util.Log;
 
+import com.av19.netanalyzer.R;
 import com.av19.netanalyzer.data.DeviceInfo;
 import com.av19.netanalyzer.data.NetworkInfo;
 import com.av19.netanalyzer.utils.CancellationToken;
 import com.av19.netanalyzer.utils.NetUtils;
+import com.av19.netanalyzer.utils.PreferencesManager;
 import com.av19.netanalyzer.utils.ProgressCallback;
 
 import java.io.ByteArrayInputStream;
@@ -19,18 +22,50 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
-import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 public class NetBIOSDiscovery implements DiscoveryMethod {
 
     private static final String TAG = "NetBIOSDiscovery";
-    private static final int NETBIOS_PORT = 137;
-    private static final int TIMEOUT_MS = 8000;
-    private static final int THREAD_POOL_SIZE = 40;
+    static final int NETBIOS_PORT = 137;
+    private static final int DEFAULT_TIMEOUT_MS = 1500;
+    private static final int DEFAULT_THREADS = 40;
+    private static final int DEFAULT_RETRIES = 0;
+    private static final boolean DEFAULT_INCLUDE_WORKGROUP = true;
+
+    private static final Random RANDOM = new Random();
+
+    private final Context context;
+    private final int timeoutMs;
+    private final int threadCount;
+    private final int retries;
+    private final boolean includeWorkgroup;
+
+    public NetBIOSDiscovery(Context context) {
+        this.context = context.getApplicationContext();
+        this.timeoutMs = DEFAULT_TIMEOUT_MS;
+        this.threadCount = DEFAULT_THREADS;
+        this.retries = DEFAULT_RETRIES;
+        this.includeWorkgroup = DEFAULT_INCLUDE_WORKGROUP;
+    }
+
+    public NetBIOSDiscovery() {
+        this(DEFAULT_TIMEOUT_MS, DEFAULT_THREADS, DEFAULT_RETRIES, DEFAULT_INCLUDE_WORKGROUP);
+    }
+
+    public NetBIOSDiscovery(int timeoutMs, int threadCount, int retries, boolean includeWorkgroup) {
+        this.context = null;
+        this.timeoutMs = timeoutMs;
+        this.threadCount = threadCount;
+        this.retries = retries;
+        this.includeWorkgroup = includeWorkgroup;
+    }
 
     @Override
     public String getName() {
@@ -39,120 +74,211 @@ public class NetBIOSDiscovery implements DiscoveryMethod {
 
     @Override
     public List<DeviceInfo> discover(NetworkInfo network, CancellationToken token, ProgressCallback callback) {
-        List<DeviceInfo> devices = new ArrayList<>();
-        Log.d(TAG, "Iniciando escaneo NetBIOS en red: " + network.getNetworkAddress() + "/" + network.getNetmask());
+        if (token != null && token.isCancelled()) {
+            return new ArrayList<>();
+        }
+
+        if (network == null || network.getNetworkAddress() == null || network.getNetmask() == null) {
+            if (callback != null) {
+                callback.onProgress(100, null);
+            }
+            return new ArrayList<>();
+        }
+
+        int effectiveTimeoutMs = timeoutMs;
+        int effectiveThreads = threadCount;
+        int effectiveRetries = retries;
+        boolean effectiveIncludeWorkgroup = includeWorkgroup;
+
+        if (context != null) {
+            PreferencesManager pm = new PreferencesManager(context);
+
+            int defaultTimeout = context.getResources().getInteger(R.integer.netbios_timeout_default);
+            int minTimeout = context.getResources().getInteger(R.integer.netbios_timeout_min);
+            int maxTimeout = context.getResources().getInteger(R.integer.netbios_timeout_max);
+            effectiveTimeoutMs = NetUtils.parseIntOrDefault(
+                    pm.getMethodParam("netbios", "timeout", String.valueOf(defaultTimeout)),
+                    defaultTimeout, minTimeout, maxTimeout);
+
+            int defaultThreads = context.getResources().getInteger(R.integer.netbios_threads_default);
+            int minThreads = context.getResources().getInteger(R.integer.netbios_threads_min);
+            int maxThreads = context.getResources().getInteger(R.integer.netbios_threads_max);
+            effectiveThreads = NetUtils.parseIntOrDefault(
+                    pm.getMethodParam("netbios", "threads", String.valueOf(defaultThreads)),
+                    defaultThreads, minThreads, maxThreads);
+
+            int defaultRetries = context.getResources().getInteger(R.integer.netbios_retries_default);
+            int minRetries = context.getResources().getInteger(R.integer.netbios_retries_min);
+            int maxRetries = context.getResources().getInteger(R.integer.netbios_retries_max);
+            effectiveRetries = NetUtils.parseIntOrDefault(
+                    pm.getMethodParam("netbios", "retries", String.valueOf(defaultRetries)),
+                    defaultRetries, minRetries, maxRetries);
+
+            effectiveIncludeWorkgroup = Boolean.parseBoolean(
+                    pm.getMethodParam("netbios", "include_workgroup", String.valueOf(DEFAULT_INCLUDE_WORKGROUP)));
+        }
 
         int networkInt = NetUtils.ipToInt(network.getNetworkAddress());
         int mask = NetUtils.ipToInt(network.getNetmask());
-        int first = networkInt + 1;
-        int last = (networkInt | ~mask) - 1;
-        int totalHosts = last - first + 1;
+        long first = Integer.toUnsignedLong(networkInt) + 1L;
+        long last = Integer.toUnsignedLong(networkInt | ~mask) - 1L;
+        long totalHostsLong = last - first + 1L;
 
-        if (totalHosts <= 0) return devices;
-        Log.d(TAG, "Rango de IPs: " + NetUtils.intToIp(first) + " - " + NetUtils.intToIp(last) + " (" + totalHosts + " hosts)");
-
-        AtomicInteger scanned = new AtomicInteger(0);
-        CountDownLatch latch = new CountDownLatch(totalHosts);
-        ExecutorService executor = Executors.newFixedThreadPool(THREAD_POOL_SIZE);
-
-        for (int host = first; host <= last && !token.isCancelled(); host++) {
-            final String ip = NetUtils.intToIp(host);
-            executor.execute(() -> {
-                if (token.isCancelled()) {
-                    latch.countDown();
-                    return;
-                }
-
-                try {
-                    NetBIOSResult result = queryNodeStatus(ip, TIMEOUT_MS);
-                    if (result != null && result.hostname != null && !result.hostname.isEmpty()) {
-                        DeviceInfo device = createDeviceInfo(ip, result);
-                        synchronized (devices) {
-                            devices.add(device);
-                        }
-                        if (callback != null) callback.onDeviceFound(device);
-                        Log.i(TAG, "NetBIOS detectado: " + ip + " -> " + result.hostname + " [" + result.mac + "]");
-                    } else if (result != null) {
-                        Log.d(TAG, "Respuesta NetBIOS desde " + ip + " pero sin hostname útil");
-                    }
-                } catch (Exception e) {
-                    Log.e(TAG, "Error crítico en NetBIOS a " + ip, e);
-                } finally {
-                    int progress = (int) (scanned.incrementAndGet() * 100.0 / totalHosts);
-                    if (callback != null) callback.onProgress(progress, ip);
-                    latch.countDown();
-                }
-            });
+        if (totalHostsLong <= 0) {
+            if (callback != null) {
+                callback.onProgress(100, null);
+            }
+            return new ArrayList<>();
         }
+
+        int poolSize = Math.max(1, Math.min(effectiveThreads, (int) Math.min(totalHostsLong, Integer.MAX_VALUE)));
+        Log.d(TAG, "Starting NetBIOS scan on " + totalHostsLong + " hosts (threads=" + poolSize
+                + ", timeout=" + effectiveTimeoutMs + "ms, retries=" + effectiveRetries
+                + ", includeWorkgroup=" + effectiveIncludeWorkgroup + ")");
+
+        Map<String, DeviceInfo> deviceMap = new ConcurrentHashMap<>();
+        AtomicInteger scanned = new AtomicInteger(0);
+        AtomicInteger lastProgress = new AtomicInteger(-1);
+        ExecutorService executor = Executors.newFixedThreadPool(poolSize);
+
+        final int finalTimeoutMs = effectiveTimeoutMs;
+        final int finalRetries = effectiveRetries;
+        final boolean finalIncludeWorkgroup = effectiveIncludeWorkgroup;
 
         try {
-            latch.await();
+            for (long host = first; host <= last; host++) {
+                if (token != null && token.isCancelled()) {
+                    break;
+                }
+                final String ip = NetUtils.intToIp((int) host);
+                executor.execute(() -> {
+                    if (token != null && token.isCancelled()) {
+                        return;
+                    }
+                    try {
+                        NetBIOSResult result = queryNodeStatus(
+                                ip, NETBIOS_PORT, finalTimeoutMs, finalRetries, token);
+                        if (result != null && result.hostname != null && !result.hostname.isEmpty()) {
+                            DeviceInfo device = createDeviceInfo(ip, result, finalIncludeWorkgroup);
+                            deviceMap.put(ip, device);
+                            if (callback != null) {
+                                callback.onDeviceFound(device);
+                            }
+                            Log.i(TAG, "NetBIOS detected: " + ip + " -> " + result.hostname
+                                    + " [" + result.mac + "]");
+                        }
+                    } catch (Exception e) {
+                        Log.e(TAG, "Error in NetBIOS query to " + ip, e);
+                    } finally {
+                        if (callback != null && (token == null || !token.isCancelled())) {
+                            long done = scanned.incrementAndGet();
+                            int pct = (int) Math.min(99L, (done * 100L) / totalHostsLong);
+                            while (true) {
+                                int prev = lastProgress.get();
+                                if (pct <= prev) {
+                                    break;
+                                }
+                                if (lastProgress.compareAndSet(prev, pct)) {
+                                    callback.onProgress(pct, ip);
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+
+            executor.shutdown();
+            while (!executor.awaitTermination(200, TimeUnit.MILLISECONDS)) {
+                if (token != null && token.isCancelled()) {
+                    executor.shutdownNow();
+                    break;
+                }
+            }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            Log.e(TAG, "Escaneo NetBIOS interrumpido");
+            Log.e(TAG, "NetBIOS scan interrupted");
+        } finally {
+            executor.shutdownNow();
         }
-        executor.shutdown();
-        Log.d(TAG, "Escaneo NetBIOS finalizado. Dispositivos encontrados: " + devices.size());
-        return devices;
+
+        if (callback != null && (token == null || !token.isCancelled()) && lastProgress.get() != 100) {
+            callback.onProgress(100, null);
+        }
+
+        Log.d(TAG, "NetBIOS scan finished. Devices found: " + deviceMap.size());
+        return new ArrayList<>(deviceMap.values());
     }
 
-    private DeviceInfo createDeviceInfo(String ip, NetBIOSResult result) {
-        DeviceInfo device = new DeviceInfo(ip, result.mac, null, null);
-        if (result.hostname != null) {
+    static DeviceInfo createDeviceInfo(String ip, NetBIOSResult result, boolean includeWorkgroup) {
+        String validMac = isValidMac(result.mac) ? result.mac : null;
+        DeviceInfo device = new DeviceInfo(ip, validMac, null, null);
+        if (result.hostname != null && !result.hostname.isEmpty()) {
             device.setHostname(new DeviceInfo.PriorityValue(1, result.hostname));
         }
-        if (result.mac != null) {
-            device.addDetail("mac", result.mac);
+        if (validMac != null) {
+            device.addDetail("mac", validMac);
+        }
+        if (includeWorkgroup && result.workgroup != null && !result.workgroup.isEmpty()) {
+            device.addDetail("NETBIOS_WORKGROUP", result.workgroup);
         }
         return device;
     }
 
-    // -------------------------------------------------------------------------
-    // queryNodeStatus
-    // -------------------------------------------------------------------------
-
-    private NetBIOSResult queryNodeStatus(String ipAddress, int timeoutMs) {
-        DatagramSocket socket = null;
-        try {
-            InetAddress address = InetAddress.getByName(ipAddress);
-            socket = new DatagramSocket();
-            socket.setSoTimeout(timeoutMs);
-
-            byte[] request = buildNBSTATRequest();
-            Log.v(TAG, "Enviando NBSTAT a " + ipAddress + ":" + NETBIOS_PORT + ", tamaño=" + request.length);
-            DatagramPacket packet = new DatagramPacket(request, request.length, address, NETBIOS_PORT);
-            socket.send(packet);
-
-            byte[] buffer = new byte[1024];
-            DatagramPacket response = new DatagramPacket(buffer, buffer.length);
-            socket.receive(response);
-
-            Log.d(TAG, "Recibida respuesta de " + response.getAddress().getHostAddress()
-                    + ", longitud=" + response.getLength());
-            logHexDump("Respuesta NBSTAT", response.getData(), response.getLength());
-
-            return parseNBSTATResponse(response.getData(), response.getLength());
-
-        } catch (SocketTimeoutException e) {
-            Log.v(TAG, "Timeout NetBIOS para " + ipAddress);
-        } catch (IOException e) {
-            Log.w(TAG, "IOException en NBSTAT a " + ipAddress + ": " + e.getMessage());
-        } finally {
-            if (socket != null && !socket.isClosed()) socket.close();
+    static NetBIOSResult queryNodeStatus(
+            String ipAddress,
+            int port,
+            int timeoutMs,
+            int retries,
+            CancellationToken token
+    ) {
+        if (ipAddress == null || ipAddress.trim().isEmpty()) {
+            return null;
         }
+        if (token != null && token.isCancelled()) {
+            return null;
+        }
+
+        int safeTimeout = Math.max(50, timeoutMs);
+        int maxAttempts = Math.max(0, retries) + 1;
+
+        InetAddress address;
+        try {
+            address = InetAddress.getByName(ipAddress);
+        } catch (IOException e) {
+            return null;
+        }
+
+        try (DatagramSocket socket = new DatagramSocket()) {
+            socket.setSoTimeout(safeTimeout);
+            byte[] request = buildNBSTATRequest();
+            DatagramPacket packet = new DatagramPacket(request, request.length, address, port);
+            byte[] buffer = new byte[1024];
+
+            for (int attempt = 0; attempt < maxAttempts; attempt++) {
+                if (token != null && token.isCancelled()) {
+                    return null;
+                }
+                try {
+                    socket.send(packet);
+                    DatagramPacket response = new DatagramPacket(buffer, buffer.length);
+                    socket.receive(response);
+                    return parseNBSTATResponse(response.getData(), response.getLength());
+                } catch (SocketTimeoutException e) {
+                    // Retry if attempts remain
+                }
+            }
+        } catch (IOException ignored) {
+            return null;
+        }
+
         return null;
     }
 
-    // -------------------------------------------------------------------------
-    // buildNBSTATRequest — FIX 1: añadir byte de longitud (0x20) y terminador (0x00)
-    //                      FIX 2: nombre correcto "*" + 15 espacios
-    // -------------------------------------------------------------------------
-
-    private byte[] buildNBSTATRequest() {
+    static byte[] buildNBSTATRequest() {
         ByteBuffer buffer = ByteBuffer.allocate(50);
-        Random random = new Random();
 
-        short transactionId = (short) random.nextInt(0xFFFF);
+        short transactionId = (short) RANDOM.nextInt(0xFFFF);
         buffer.putShort(transactionId);
         buffer.putShort((short) 0x0000);  // Flags
         buffer.putShort((short) 1);       // Questions
@@ -161,198 +287,173 @@ public class NetBIOSDiscovery implements DiscoveryMethod {
         buffer.putShort((short) 0);       // Additional RRs
 
         byte[] encodedName = new byte[32];
-
-        // 1. Codificar el '*' (0x2A) -> 0x43, 0x4B ('CK')
+        // '*' (0x2A) -> 'CK'
         encodedName[0] = (byte) 'C';
         encodedName[1] = (byte) 'K';
-
-        // 2. Rellenar con 15 caracteres nulos (0x00) -> 0x41, 0x41 ('AA')
-        // Esto es lo que nmblookup hace y lo que el estándar espera para NBSTAT
+        // 15 null bytes (0x00) -> 'AA'
         for (int i = 1; i < 16; i++) {
             encodedName[i * 2] = (byte) 'A';
             encodedName[i * 2 + 1] = (byte) 'A';
         }
 
-        buffer.put((byte) 0x20);   // Longitud 32
-        buffer.put(encodedName);   // Los 32 bytes codificados
-        buffer.put((byte) 0x00);   // Terminador del nombre
+        buffer.put((byte) 0x20);          // Name length 32
+        buffer.put(encodedName);          // 32 encoded bytes
+        buffer.put((byte) 0x00);          // Terminator
 
-        buffer.putShort((short) 0x0021);  // Tipo: NBSTAT (33)
-        buffer.putShort((short) 0x0001);  // Clase: IN
+        buffer.putShort((short) 0x0021);  // Type: NBSTAT (33)
+        buffer.putShort((short) 0x0001);  // Class: IN
 
-        byte[] result = new byte[buffer.position()];
-        buffer.flip();
-        buffer.get(result);
-        Log.v(TAG, "Request NBSTAT construido, transactionId=0x"
-                + Integer.toHexString(transactionId & 0xFFFF) + ", tamaño=" + result.length);
-        logHexDump("Request NBSTAT", result, result.length);
-        return result;
+        return buffer.array();
     }
 
-    // -------------------------------------------------------------------------
-    // encodeNetBIOSName — sin cambios, era correcto
-    // -------------------------------------------------------------------------
-
-    private byte[] encodeNetBIOSName(String name, byte suffix) {
-        StringBuilder padded = new StringBuilder(name);
-        while (padded.length() < 15) padded.append(' ');
-        // NO concatenar el suffix como char — tratarlo como byte directamente
-
-        byte[] encoded = new byte[32];
-        for (int i = 0; i < 15; i++) {
-            char c = padded.charAt(i);
-            int high = (c >> 4) & 0x0F;
-            int low = c & 0x0F;
-            encoded[i * 2] = (byte) (high + 0x41);
-            encoded[i * 2 + 1] = (byte) (low + 0x41);
+    static NetBIOSResult parseNBSTATResponse(byte[] data, int length) {
+        if (data == null || length < 12 || length > data.length) {
+            return null;
         }
-        // El sufijo se codifica por separado como byte, no como char
-        int high = (suffix >> 4) & 0x0F;
-        int low = suffix & 0x0F;
-        encoded[30] = (byte) (high + 0x41);
-        encoded[31] = (byte) (low + 0x41);
 
-        return encoded;
-    }
-
-    // -------------------------------------------------------------------------
-    // parseNBSTATResponse
-    //   FIX 3: skipBytes de la pregunta pasa de 32 a 34 (1 length + 32 encoded + 1 terminator)
-    //   FIX 4: nameFlags lee 2 bytes en vez de 1
-    //   FIX 5: skipBytes del RR también usa readNameField para soportar punteros
-    // -------------------------------------------------------------------------
-
-    private NetBIOSResult parseNBSTATResponse(byte[] data, int length) {
         try {
             DataInputStream dis = new DataInputStream(new ByteArrayInputStream(data, 0, length));
 
-            // --- Cabecera (12 bytes) ---
-            short transactionId = dis.readShort();
+            dis.readShort(); // transactionId
             short flags = dis.readShort();
-            short questions = dis.readShort();
-            short answerRRs = dis.readShort();
-            short authorityRRs = dis.readShort();
-            short additionalRRs = dis.readShort();
-
-            Log.v(TAG, "Header: flags=0x" + Integer.toHexString(flags & 0xFFFF)
-                    + ", questions=" + questions + ", answers=" + answerRRs);
+            int questions = dis.readUnsignedShort();
+            int answerRRs = dis.readUnsignedShort();
+            dis.readShort(); // authorityRRs
+            dis.readShort(); // additionalRRs
 
             if ((flags & 0x8000) == 0) {
-                Log.w(TAG, "No es respuesta (QR=0)");
                 return null;
             }
             if ((flags & 0x000F) != 0) {
-                Log.w(TAG, "RCODE=" + (flags & 0x000F));
                 return null;
             }
 
-            // 🔧 FIX 1: Saltar preguntas solo si las hay
             for (int i = 0; i < questions; i++) {
                 skipNameField(dis);
+                if (dis.available() < 4) {
+                    return null;
+                }
                 dis.readShort(); // qType
                 dis.readShort(); // qClass
             }
 
-            // --- Procesar RRs de respuesta ---
             for (int i = 0; i < answerRRs; i++) {
                 skipNameField(dis);
-
-                short type = dis.readShort();
-                short rrClass = dis.readShort();
-                int ttl = dis.readInt();
-                short dataLen = dis.readShort();
-
-                if (dataLen > dis.available()) {
-                    Log.w(TAG, "dataLen (" + dataLen + ") excede el buffer disponible");
-                    break;
+                if (dis.available() < 10) {
+                    return null;
                 }
 
-                Log.v(TAG, "RR tipo=0x" + Integer.toHexString(type & 0xFFFF) + ", dataLen=" + dataLen);
+                int type = dis.readUnsignedShort();
+                dis.readShort(); // rrClass
+                dis.readInt();   // ttl
+                int dataLen = dis.readUnsignedShort();
+
+                if (dataLen > dis.available()) {
+                    break;
+                }
 
                 if (type == 0x0021 && dataLen > 0) {
                     byte[] rrData = new byte[dataLen];
                     dis.readFully(rrData);
                     ByteArrayInputStream bais = new ByteArrayInputStream(rrData);
 
+                    if (bais.available() < 1) {
+                        return null;
+                    }
                     int numNames = bais.read();
                     String hostname = null;
+                    String workgroup = null;
 
                     for (int n = 0; n < numNames; n++) {
+                        if (bais.available() < 18) {
+                            return null;
+                        }
                         byte[] rawName = new byte[15];
-                        bais.read(rawName);
+                        readFully(bais, rawName);
                         int suffix = bais.read();
-                        int nameFlags = (bais.read() << 8) | bais.read();
+                        int flagHigh = bais.read();
+                        int flagLow = bais.read();
+                        int nameFlags = (flagHigh << 8) | flagLow;
 
                         String decodedName = new String(rawName, StandardCharsets.US_ASCII).trim();
+                        if (decodedName.isEmpty()) {
+                            continue;
+                        }
 
-                        // 🔧 FIX 2: Nombre ÚNICO (bit15 == 0) con sufijo 0x00
-                        if ((nameFlags & 0x8000) == 0 && suffix == 0x00 && !decodedName.isEmpty()) {
+                        boolean isGroup = (nameFlags & 0x8000) != 0;
+                        if (!isGroup && suffix == 0x00) {
                             hostname = decodedName;
+                        } else if (isGroup && suffix == 0x00) {
+                            workgroup = decodedName;
                         }
                     }
 
-                    // MAC
                     String mac = null;
                     if (bais.available() >= 6) {
                         byte[] macBytes = new byte[6];
-                        bais.read(macBytes);
-                        mac = bytesToMAC(macBytes);
+                        readFully(bais, macBytes);
+                        String candidate = bytesToMAC(macBytes);
+                        if (isValidMac(candidate)) {
+                            mac = candidate;
+                        }
                     }
 
-                    if (hostname != null) return new NetBIOSResult(hostname, mac);
-                    Log.w(TAG, "Sin hostname en la respuesta");
+                    if (hostname != null) {
+                        return new NetBIOSResult(hostname, workgroup, mac);
+                    }
                     break;
-
                 } else {
                     skipFully(dis, dataLen);
                 }
             }
-
-        } catch (Exception e) {
-            Log.e(TAG, "Error parseando respuesta NBSTAT", e);
+        } catch (Exception ignored) {
+            return null;
         }
         return null;
     }
 
-    // -------------------------------------------------------------------------
-    // skipNameField — salta el campo NAME del wire format NBNS
-    //   Si empieza con 0xC0 es un puntero de 2 bytes.
-    //   Si no, es un nombre con byte de longitud (0x20) + 32 bytes + 0x00 = 34 bytes.
-    // -------------------------------------------------------------------------
-
-    private void skipNameField(DataInputStream dis) throws IOException {
-        while (true) {
-            int len = dis.readUnsignedByte();
-            if (len == 0) {
-                // Fin del nombre (terminador 0x00)
-                break;
+    private static void readFully(ByteArrayInputStream bais, byte[] dest) throws IOException {
+        int offset = 0;
+        while (offset < dest.length) {
+            int read = bais.read(dest, offset, dest.length - offset);
+            if (read < 0) {
+                throw new IOException("Unexpected EOF in NBSTAT record");
             }
-            if ((len & 0xC0) == 0xC0) {
-                // Es un puntero (2 bytes en total).
-                // Ya leímos el primero (len), leemos el segundo y terminamos.
-                dis.readUnsignedByte();
-                break;
-            } else {
-                // Es un segmento de nombre normal, saltamos su longitud
-                skipFully(dis, len);
-            }
+            offset += read;
         }
     }
 
-    // -------------------------------------------------------------------------
-    // skipFully — skipBytes garantizado (DataInputStream.skipBytes puede saltar menos)
-    // FIX 5: reemplaza todos los dis.skipBytes() sueltos
-    // -------------------------------------------------------------------------
+    private static void skipNameField(DataInputStream dis) throws IOException {
+        while (true) {
+            if (dis.available() < 1) {
+                throw new IOException("Unexpected EOF in NetBIOS name");
+            }
+            int len = dis.readUnsignedByte();
+            if (len == 0) {
+                break;
+            }
+            if ((len & 0xC0) == 0xC0) {
+                if (dis.available() < 1) {
+                    throw new IOException("Unexpected EOF in NetBIOS pointer");
+                }
+                dis.readUnsignedByte();
+                break;
+            }
+            if (len > dis.available()) {
+                throw new IOException("NetBIOS label exceeds available bytes");
+            }
+            skipFully(dis, len);
+        }
+    }
 
-    private void skipFully(DataInputStream dis, int n) throws IOException {
-        if (n <= 0) return;
+    private static void skipFully(DataInputStream dis, int n) throws IOException {
+        if (n <= 0) {
+            return;
+        }
         int remaining = n;
         while (remaining > 0) {
-            // Usamos read() en lugar de skip() porque skip() en ByteArrayInputStream
-            // a veces no se comporta como esperamos en streams envueltos.
             long skipped = dis.skip(remaining);
             if (skipped <= 0) {
-                // Si skip no funciona, leemos físicamente los bytes para descartarlos
                 dis.readByte();
                 remaining--;
             } else {
@@ -361,39 +462,29 @@ public class NetBIOSDiscovery implements DiscoveryMethod {
         }
     }
 
-    // -------------------------------------------------------------------------
-    // Utilidades
-    // -------------------------------------------------------------------------
-
-    private String bytesToMAC(byte[] mac) {
-        StringBuilder sb = new StringBuilder();
+    private static String bytesToMAC(byte[] mac) {
+        StringBuilder sb = new StringBuilder(17);
         for (int i = 0; i < mac.length; i++) {
             sb.append(String.format("%02X", mac[i] & 0xFF));
-            if (i < mac.length - 1) sb.append(":");
+            if (i < mac.length - 1) {
+                sb.append(':');
+            }
         }
         return sb.toString();
     }
 
-    private void logHexDump(String prefix, byte[] data, int len) {
-        if (!Log.isLoggable(TAG, Log.VERBOSE)) return;
-        StringBuilder sb = new StringBuilder(prefix + " (" + len + " bytes):\n   ");
-        for (int i = 0; i < Math.min(len, 128); i++) {
-            sb.append(String.format("%02X ", data[i] & 0xFF));
-            if ((i + 1) % 16 == 0) sb.append("\n   ");
-        }
-        Log.v(TAG, sb.toString());
+    private static boolean isValidMac(String mac) {
+        return mac != null && !mac.isEmpty() && !"00:00:00:00:00:00".equals(mac);
     }
 
-    // -------------------------------------------------------------------------
-    // Modelo interno
-    // -------------------------------------------------------------------------
+    static final class NetBIOSResult {
+        final String hostname;
+        final String workgroup;
+        final String mac;
 
-    private static class NetBIOSResult {
-        String hostname;
-        String mac;
-
-        NetBIOSResult(String hostname, String mac) {
+        NetBIOSResult(String hostname, String workgroup, String mac) {
             this.hostname = hostname;
+            this.workgroup = workgroup;
             this.mac = mac;
         }
     }

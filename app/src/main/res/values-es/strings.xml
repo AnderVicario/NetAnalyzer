@@ -127,6 +127,7 @@
     <string name="ssdp">SSDP</string>
     <string name="netbios">NetBIOS</string>
     <string name="wsd">WSD</string>
+    <string name="snmp">SNMP</string>
     <string name="ports_to_scan">Puertos a escanear</string>
     <string name="ports_100">100</string>
     <string name="ports_500">500</string>
@@ -164,4 +165,23 @@
     <string name="wsd_socket_timeout_hint">Timeout de socket (ms)</string>
     <string name="wsd_probe_delay_hint">Delay entre probes (ms)</string>
     <string name="wsd_include_onvif_label">Incluir probe ONVIF (cámaras IP)</string>
+    <string name="snmp_community_hint">Comunidad(es) (separadas por coma)</string>
+    <string name="snmp_timeout_hint">Timeout por host (ms)</string>
+    <string name="snmp_threads_hint">Hilos</string>
+    <string name="snmp_try_v1_label">Reintentar con SNMPv1 (equipos antiguos)</string>
+    <string name="netbios_timeout_hint">Timeout por host (ms)</string>
+    <string name="netbios_threads_hint">Hilos</string>
+    <string name="netbios_retries_hint">Reintentos tras timeout</string>
+    <string name="netbios_include_workgroup_label">Capturar grupo de trabajo / dominio</string>
+    <string name="mdns_service_type_timeout_hint">Tiempo búsqueda de servicios (ms)</string>
+    <string name="mdns_instance_timeout_hint">Tiempo resolución de instancias (ms)</string>
+    <string name="mdns_socket_timeout_hint">Timeout de socket (ms)</string>
+    <string name="mdns_send_second_query_label">Reenviar consulta a mitad de tiempo</string>
+    <string name="scan_phase_discovery">FASE 1/2 · DESCUBRIMIENTO</string>
+    <string name="scan_phase_port_scan">FASE 2/2 · PUERTOS</string>
+    <plurals name="scan_open_ports_inline">
+        <item quantity="one">%1$s · %2$d puerto abierto</item>
+        <item quantity="other">%1$s · %2$d puertos abiertos</item>
+    </plurals>
+    <string name="scan_ports_scanning_host">Escaneando %1$s…</string>
 </resources>

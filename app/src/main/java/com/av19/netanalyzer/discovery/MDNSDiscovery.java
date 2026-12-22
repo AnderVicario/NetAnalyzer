@@ -6,9 +6,12 @@ import android.net.nsd.NsdServiceInfo;
 import android.os.Build;
 import android.util.Log;
 
+import com.av19.netanalyzer.R;
 import com.av19.netanalyzer.data.DeviceInfo;
 import com.av19.netanalyzer.data.NetworkInfo;
 import com.av19.netanalyzer.utils.CancellationToken;
+import com.av19.netanalyzer.utils.NetUtils;
+import com.av19.netanalyzer.utils.PreferencesManager;
 import com.av19.netanalyzer.utils.ProgressCallback;
 
 import java.io.ByteArrayOutputStream;
@@ -36,20 +39,47 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 public class MDNSDiscovery implements DiscoveryMethod {
     private static final String TAG = "MDNSDiscovery";
-    private static final int SERVICE_TYPE_DISCOVERY_TIME = 5000;
-    private static final int INSTANCE_DISCOVERY_TIME = 5000;
+    private static final int DEFAULT_SERVICE_TYPE_TIMEOUT_MS = 5000;
+    private static final int DEFAULT_INSTANCE_TIMEOUT_MS = 5000;
+    private static final int DEFAULT_SOCKET_TIMEOUT_MS = 500;
+    private static final boolean DEFAULT_SEND_SECOND_QUERY = true;
     // Porcentajes: fase1 (tipos) 30%, fase2 (instancias) 70%
     private static final int PHASE1_MAX_PROGRESS = 30;
+
+    private final Context context;
     private final NsdManager nsdManager;
+    private final int serviceTypeTimeoutMs;
+    private final int instanceTimeoutMs;
+    private final int socketTimeoutMs;
+    private final boolean sendSecondQuery;
     private final Map<String, DeviceInfo> foundDevices = new ConcurrentHashMap<>();
     private final Set<String> discoveredServiceTypes = Collections.synchronizedSet(new HashSet<>());
     private final Set<NsdManager.DiscoveryListener> activeListeners = Collections.synchronizedSet(new HashSet<>());
 
     public MDNSDiscovery(Context context) {
-        this.nsdManager = (NsdManager) context.getSystemService(Context.NSD_SERVICE);
+        this.context = context.getApplicationContext();
+        this.nsdManager = (NsdManager) this.context.getSystemService(Context.NSD_SERVICE);
+        this.serviceTypeTimeoutMs = DEFAULT_SERVICE_TYPE_TIMEOUT_MS;
+        this.instanceTimeoutMs = DEFAULT_INSTANCE_TIMEOUT_MS;
+        this.socketTimeoutMs = DEFAULT_SOCKET_TIMEOUT_MS;
+        this.sendSecondQuery = DEFAULT_SEND_SECOND_QUERY;
         if (nsdManager == null) {
             Log.e(TAG, "NsdManager is null! MDNS discovery will not work.");
         }
+    }
+
+    public MDNSDiscovery() {
+        this(DEFAULT_SERVICE_TYPE_TIMEOUT_MS, DEFAULT_INSTANCE_TIMEOUT_MS,
+                DEFAULT_SOCKET_TIMEOUT_MS, DEFAULT_SEND_SECOND_QUERY);
+    }
+
+    public MDNSDiscovery(int serviceTypeTimeoutMs, int instanceTimeoutMs, int socketTimeoutMs, boolean sendSecondQuery) {
+        this.context = null;
+        this.nsdManager = null;
+        this.serviceTypeTimeoutMs = serviceTypeTimeoutMs;
+        this.instanceTimeoutMs = instanceTimeoutMs;
+        this.socketTimeoutMs = socketTimeoutMs;
+        this.sendSecondQuery = sendSecondQuery;
     }
 
     @Override
@@ -59,7 +89,47 @@ public class MDNSDiscovery implements DiscoveryMethod {
 
     @Override
     public List<DeviceInfo> discover(NetworkInfo network, CancellationToken token, ProgressCallback callback) {
-        Log.d(TAG, "Starting MDNS discovery...");
+        if (token != null && token.isCancelled()) {
+            return new ArrayList<>();
+        }
+
+        int effectiveServiceTypeTimeout = serviceTypeTimeoutMs;
+        int effectiveInstanceTimeout = instanceTimeoutMs;
+        int effectiveSocketTimeout = socketTimeoutMs;
+        boolean effectiveSendSecondQuery = sendSecondQuery;
+
+        if (context != null) {
+            PreferencesManager pm = new PreferencesManager(context);
+
+            int defaultSvcTimeout = context.getResources().getInteger(R.integer.mdns_service_type_timeout_default);
+            int minSvcTimeout = context.getResources().getInteger(R.integer.mdns_service_type_timeout_min);
+            int maxSvcTimeout = context.getResources().getInteger(R.integer.mdns_service_type_timeout_max);
+            effectiveServiceTypeTimeout = NetUtils.parseIntOrDefault(
+                    pm.getMethodParam("mdns", "service_type_timeout", String.valueOf(defaultSvcTimeout)),
+                    defaultSvcTimeout, minSvcTimeout, maxSvcTimeout);
+
+            int defaultInstTimeout = context.getResources().getInteger(R.integer.mdns_instance_timeout_default);
+            int minInstTimeout = context.getResources().getInteger(R.integer.mdns_instance_timeout_min);
+            int maxInstTimeout = context.getResources().getInteger(R.integer.mdns_instance_timeout_max);
+            effectiveInstanceTimeout = NetUtils.parseIntOrDefault(
+                    pm.getMethodParam("mdns", "instance_timeout", String.valueOf(defaultInstTimeout)),
+                    defaultInstTimeout, minInstTimeout, maxInstTimeout);
+
+            int defaultSockTimeout = context.getResources().getInteger(R.integer.mdns_socket_timeout_default);
+            int minSockTimeout = context.getResources().getInteger(R.integer.mdns_socket_timeout_min);
+            int maxSockTimeout = context.getResources().getInteger(R.integer.mdns_socket_timeout_max);
+            effectiveSocketTimeout = NetUtils.parseIntOrDefault(
+                    pm.getMethodParam("mdns", "socket_timeout", String.valueOf(defaultSockTimeout)),
+                    defaultSockTimeout, minSockTimeout, maxSockTimeout);
+
+            effectiveSendSecondQuery = Boolean.parseBoolean(
+                    pm.getMethodParam("mdns", "send_second_query", String.valueOf(DEFAULT_SEND_SECOND_QUERY)));
+        }
+
+        Log.d(TAG, "Starting MDNS discovery (svcTimeout=" + effectiveServiceTypeTimeout
+                + "ms, instTimeout=" + effectiveInstanceTimeout
+                + "ms, sockTimeout=" + effectiveSocketTimeout
+                + "ms, sendSecondQuery=" + effectiveSendSecondQuery + ")...");
         foundDevices.clear();
         discoveredServiceTypes.clear();
         activeListeners.clear();
@@ -72,10 +142,11 @@ public class MDNSDiscovery implements DiscoveryMethod {
         if (callback != null) callback.onProgress(0, "Discovering MDNS service types...");
 
         // ==================== FASE 1: DESCUBRIR TIPOS DE SERVICIO ====================
-        List<String> serviceTypes = discoverServiceTypes(token, callback);
+        List<String> serviceTypes = discoverServiceTypes(
+                token, callback, effectiveServiceTypeTimeout, effectiveSocketTimeout, effectiveSendSecondQuery);
         Log.i(TAG, "Discovered " + serviceTypes.size() + " service types");
 
-        if (token.isCancelled()) {
+        if (token != null && token.isCancelled()) {
             return new ArrayList<>(foundDevices.values());
         }
 
@@ -94,18 +165,35 @@ public class MDNSDiscovery implements DiscoveryMethod {
         AtomicInteger completedTypes = new AtomicInteger(0);
         int totalTypes = serviceTypes.size();
         int phase2Range = 100 - PHASE1_MAX_PROGRESS;
-
-        for (String serviceType : serviceTypes) {
-            if (token.isCancelled()) break;
-            startSubDiscovery(serviceType, token, latch, completedTypes, totalTypes, phase2Range, callback);
+        Runnable stopAllListener = this::stopAllDiscoveries;
+        if (token != null) {
+            token.registerListener(stopAllListener);
         }
 
-        // Esperar a que TODOS los tipos terminen (no solo 5 segundos)
         try {
-            // Esperar hasta que todos los tipos hayan terminado, con un timeout máximo extendido
-            boolean completed = latch.await(INSTANCE_DISCOVERY_TIME + 2000, TimeUnit.MILLISECONDS);
+            for (String serviceType : serviceTypes) {
+                if (token != null && token.isCancelled()) break;
+                startSubDiscovery(serviceType, token, latch, completedTypes, totalTypes, phase2Range, effectiveInstanceTimeout, callback);
+            }
+
+            // Esperar comprobando cancelación cada 200ms
+            long deadline = System.currentTimeMillis() + effectiveInstanceTimeout + 2000L;
+            boolean completed = false;
+            while (System.currentTimeMillis() < deadline) {
+                if (token != null && token.isCancelled()) {
+                    stopAllDiscoveries();
+                    break;
+                }
+                long remaining = Math.min(200L, Math.max(1L, deadline - System.currentTimeMillis()));
+                if (latch.await(remaining, TimeUnit.MILLISECONDS)) {
+                    completed = true;
+                    break;
+                }
+            }
             if (!completed) {
-                Log.w(TAG, "Not all service types completed within timeout, forcing stop");
+                if (token == null || !token.isCancelled()) {
+                    Log.w(TAG, "Not all service types completed within timeout, forcing stop");
+                }
                 stopAllDiscoveries();
             } else {
                 Log.d(TAG, "All service types completed successfully");
@@ -114,10 +202,14 @@ public class MDNSDiscovery implements DiscoveryMethod {
             Thread.currentThread().interrupt();
             Log.w(TAG, "Discovery interrupted");
             stopAllDiscoveries();
+        } finally {
+            if (token != null) {
+                token.unregisterListener(stopAllListener);
+            }
         }
 
-        // Asegurar 100% solo después de que todo haya terminado
-        if (callback != null && completedTypes.get() >= totalTypes) {
+        // Asegurar 100% solo si no se canceló
+        if (callback != null && (token == null || !token.isCancelled()) && completedTypes.get() >= totalTypes) {
             callback.onProgress(100, "MDNS discovery finished");
         }
 
@@ -127,20 +219,21 @@ public class MDNSDiscovery implements DiscoveryMethod {
 
     private void startSubDiscovery(String serviceType, CancellationToken token,
                                    CountDownLatch latch, AtomicInteger completedTypes,
-                                   int totalTypes, int phase2Range, ProgressCallback callback) {
+                                   int totalTypes, int phase2Range, int instanceTimeoutMs,
+                                   ProgressCallback callback) {
         AtomicBoolean stopped = new AtomicBoolean(false);
         AtomicInteger instancesFound = new AtomicInteger(0);
 
         NsdManager.DiscoveryListener listener = new NsdManager.DiscoveryListener() {
             @Override
             public void onServiceFound(NsdServiceInfo serviceInfo) {
-                if (token.isCancelled() || stopped.get()) return;
+                if ((token != null && token.isCancelled()) || stopped.get()) return;
                 instancesFound.incrementAndGet();
 
                 nsdManager.resolveService(serviceInfo, new NsdManager.ResolveListener() {
                     @Override
                     public void onServiceResolved(NsdServiceInfo resolvedInfo) {
-                        if (token.isCancelled() || stopped.get()) return;
+                        if ((token != null && token.isCancelled()) || stopped.get()) return;
                         processResolvedService(resolvedInfo, callback);
                     }
 
@@ -163,7 +256,7 @@ public class MDNSDiscovery implements DiscoveryMethod {
                     int completed = completedTypes.incrementAndGet();
                     // Calcular y reportar progreso
                     int progress = PHASE1_MAX_PROGRESS + (completed * phase2Range / totalTypes);
-                    if (callback != null) {
+                    if (callback != null && (token == null || !token.isCancelled())) {
                         callback.onProgress(progress, "Completed: " + serviceType);
                     }
                     activeListeners.remove(this);
@@ -181,7 +274,7 @@ public class MDNSDiscovery implements DiscoveryMethod {
                 if (!stopped.getAndSet(true)) {
                     int completed = completedTypes.incrementAndGet();
                     int progress = PHASE1_MAX_PROGRESS + (completed * phase2Range / totalTypes);
-                    if (callback != null) {
+                    if (callback != null && (token == null || !token.isCancelled())) {
                         callback.onProgress(progress, "Failed: " + serviceType);
                     }
                     activeListeners.remove(this);
@@ -195,7 +288,7 @@ public class MDNSDiscovery implements DiscoveryMethod {
                 if (!stopped.getAndSet(true)) {
                     int completed = completedTypes.incrementAndGet();
                     int progress = PHASE1_MAX_PROGRESS + (completed * phase2Range / totalTypes);
-                    if (callback != null) {
+                    if (callback != null && (token == null || !token.isCancelled())) {
                         callback.onProgress(progress, "Stop failed: " + serviceType);
                     }
                     activeListeners.remove(this);
@@ -207,15 +300,15 @@ public class MDNSDiscovery implements DiscoveryMethod {
         activeListeners.add(listener);
         nsdManager.discoverServices(serviceType, NsdManager.PROTOCOL_DNS_SD, listener);
 
-        // Temporizador para detener automáticamente después de INSTANCE_DISCOVERY_TIME
+        // Temporizador para detener automáticamente después de instanceTimeoutMs
         new Thread(() -> {
             try {
-                Thread.sleep(INSTANCE_DISCOVERY_TIME);
+                Thread.sleep(instanceTimeoutMs);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             } finally {
-                if (!stopped.get() && !token.isCancelled()) {
-                    Log.d(TAG, "Auto-stopping discovery for " + serviceType + " after timeout");
+                if (!stopped.get()) {
+                    Log.d(TAG, "Auto-stopping discovery for " + serviceType);
                     stopDiscovery(listener);
                 }
             }
@@ -225,7 +318,13 @@ public class MDNSDiscovery implements DiscoveryMethod {
     /**
      * Descubre tipos de servicio (0% -> PHASE1_MAX_PROGRESS% basado en tiempo)
      */
-    private List<String> discoverServiceTypes(CancellationToken token, ProgressCallback callback) {
+    private List<String> discoverServiceTypes(
+            CancellationToken token,
+            ProgressCallback callback,
+            int serviceTypeTimeoutMs,
+            int socketTimeoutMs,
+            boolean sendSecondQuery
+    ) {
         List<String> types = new ArrayList<>();
         Set<String> seen = new HashSet<>();
 
@@ -235,21 +334,28 @@ public class MDNSDiscovery implements DiscoveryMethod {
             return types;
         }
 
+        final MulticastSocket activeSocket = socket;
+        Runnable closeSocketListener = activeSocket::close;
+        if (token != null) {
+            token.registerListener(closeSocketListener);
+        }
+
         try {
             byte[] query = MDNSUtils.buildQuery("_services._dns-sd._udp.local", MDNSUtils.TYPE_PTR);
             MDNSUtils.sendQuery(socket, query);
 
             long startTime = System.currentTimeMillis();
             byte[] buf = new byte[4096];
-            socket.setSoTimeout(500);
+            socket.setSoTimeout(socketTimeoutMs);
             boolean secondQuerySent = false;
             int lastProgress = -1;
 
-            while (System.currentTimeMillis() - startTime < SERVICE_TYPE_DISCOVERY_TIME && !token.isCancelled()) {
+            while (System.currentTimeMillis() - startTime < serviceTypeTimeoutMs
+                    && (token == null || !token.isCancelled())) {
                 // Actualizar progreso de fase 1 (0 a PHASE1_MAX_PROGRESS)
-                int elapsedPercent = (int) ((System.currentTimeMillis() - startTime) * 100 / SERVICE_TYPE_DISCOVERY_TIME);
-                int currentProgress = elapsedPercent * PHASE1_MAX_PROGRESS / 100;
-                if (currentProgress != lastProgress && callback != null) {
+                int elapsedPercent = (int) ((System.currentTimeMillis() - startTime) * 100 / serviceTypeTimeoutMs);
+                int currentProgress = Math.min(PHASE1_MAX_PROGRESS, Math.max(0, elapsedPercent * PHASE1_MAX_PROGRESS / 100));
+                if (currentProgress != lastProgress && callback != null && (token == null || !token.isCancelled())) {
                     callback.onProgress(currentProgress, "Discovering service types...");
                     lastProgress = currentProgress;
                 }
@@ -257,7 +363,8 @@ public class MDNSDiscovery implements DiscoveryMethod {
                 // Capturar el valor actual de lastProgress para usar en la lambda
                 final int progressForLambda = lastProgress;
 
-                if (!secondQuerySent && System.currentTimeMillis() - startTime > SERVICE_TYPE_DISCOVERY_TIME / 2) {
+                if (sendSecondQuery && !secondQuerySent
+                        && System.currentTimeMillis() - startTime > serviceTypeTimeoutMs / 2L) {
                     MDNSUtils.sendQuery(socket, query);
                     secondQuerySent = true;
                     Log.d(TAG, "Sent second service type query");
@@ -266,11 +373,12 @@ public class MDNSDiscovery implements DiscoveryMethod {
                 try {
                     DatagramPacket packet = new DatagramPacket(buf, buf.length);
                     socket.receive(packet);
+                    if (token != null && token.isCancelled()) break;
                     MDNSUtils.parseServiceTypeResponse(packet.getData(), packet.getLength(), seen, type -> {
                         if (!types.contains(type)) {
                             types.add(type);
                             Log.d(TAG, "Found service type: " + type);
-                            if (callback != null) {
+                            if (callback != null && (token == null || !token.isCancelled())) {
                                 // Usar la variable final capturada
                                 callback.onProgress(progressForLambda, "Found: " + type);
                             }
@@ -279,12 +387,19 @@ public class MDNSDiscovery implements DiscoveryMethod {
                 } catch (java.net.SocketTimeoutException e) {
                     // esperado
                 } catch (Exception e) {
-                    Log.e(TAG, "Error receiving MDNS response", e);
+                    if (token == null || !token.isCancelled()) {
+                        Log.e(TAG, "Error receiving MDNS response", e);
+                    }
                 }
             }
         } catch (Exception e) {
-            Log.e(TAG, "Error in service type discovery", e);
+            if (token == null || !token.isCancelled()) {
+                Log.e(TAG, "Error in service type discovery", e);
+            }
         } finally {
+            if (token != null) {
+                token.unregisterListener(closeSocketListener);
+            }
             socket.close();
         }
 
@@ -352,8 +467,8 @@ public class MDNSDiscovery implements DiscoveryMethod {
         }
     }
 
-    // ======================== CLASE INTERNA MDNSUtils (sin cambios) ========================
-    private static class MDNSUtils {
+    // ======================== CLASE INTERNA MDNSUtils ========================
+    static class MDNSUtils {
         public static final int TYPE_PTR = 12;
         public static final int CLASS_IN = 1;
         private static final String MDNS_IPV4_ADDRESS = "224.0.0.251";

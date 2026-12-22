@@ -51,4 +51,36 @@
     <integer name="wsd_probe_delay_default">50</integer>
     <integer name="wsd_probe_delay_min">0</integer>
     <integer name="wsd_probe_delay_max">500</integer>
+    <!-- Parámetros SNMP -->
+    <integer name="snmp_timeout_default">800</integer>
+    <integer name="snmp_timeout_min">100</integer>
+    <integer name="snmp_timeout_max">5000</integer>
+
+    <integer name="snmp_threads_default">30</integer>
+    <integer name="snmp_threads_min">1</integer>
+    <integer name="snmp_threads_max">100</integer>
+    <!-- Parámetros NetBIOS -->
+    <integer name="netbios_timeout_default">1500</integer>
+    <integer name="netbios_timeout_min">100</integer>
+    <integer name="netbios_timeout_max">10000</integer>
+
+    <integer name="netbios_threads_default">40</integer>
+    <integer name="netbios_threads_min">1</integer>
+    <integer name="netbios_threads_max">100</integer>
+
+    <integer name="netbios_retries_default">0</integer>
+    <integer name="netbios_retries_min">0</integer>
+    <integer name="netbios_retries_max">3</integer>
+    <!-- Parámetros mDNS -->
+    <integer name="mdns_service_type_timeout_default">5000</integer>
+    <integer name="mdns_service_type_timeout_min">1000</integer>
+    <integer name="mdns_service_type_timeout_max">30000</integer>
+
+    <integer name="mdns_instance_timeout_default">5000</integer>
+    <integer name="mdns_instance_timeout_min">1000</integer>
+    <integer name="mdns_instance_timeout_max">30000</integer>
+
+    <integer name="mdns_socket_timeout_default">500</integer>
+    <integer name="mdns_socket_timeout_min">100</integer>
+    <integer name="mdns_socket_timeout_max">5000</integer>
 </resources>

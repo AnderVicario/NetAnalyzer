@@ -27,6 +27,8 @@ El funcionamiento se articula en torno a un flujo de descubrimiento, análisis y
    - **mDNS/DNS-SD**: consultas multicast para resolver nombres `.local` y servicios anunciados.
    - **SSDP (UPnP)**: envío de `M-SEARCH` para obtener descripciones XML de dispositivos IoT.
    - **NetBIOS**: consultas NBSTAT para entornos Windows.
+   - **WS-Discovery**: sondeos SOAP multicast para detectar equipos Windows, impresoras WSD y cámaras IP ONVIF.
+   - **SNMP**: consultas UDP 161 (SNMPv2c con reintento opcional en SNMPv1) para leer el grupo `system` de MIB-2 en routers, switches, impresoras y NAS.
 
 2. **Fusión y correlación de información.** Los resultados de todos los métodos se consolidan en una colección thread-safe (`ListDeviceInfo`) que utiliza la dirección IP como clave primaria. Cada campo (sistema operativo, hostname, modelo, fabricante) se encapsula en un `PriorityValue` con un nivel de confianza, de modo que la información más fiable prevalece sobre la menos fiable, independientemente del orden de llegada de los datos.
 
@@ -43,7 +45,7 @@ El funcionamiento se articula en torno a un flujo de descubrimiento, análisis y
 
 ## Características principales
 
-- **Detección múltiple de dispositivos**: ARP, ICMP, TCP, mDNS, SSDP y NetBIOS, ejecutados en paralelo.
+- **Detección múltiple de dispositivos**: ARP, ICMP, TCP, mDNS, SSDP, NetBIOS, WS-Discovery y SNMP, ejecutados en paralelo.
 - **Fusión inteligente de datos**: evita duplicados y resuelve contradicciones mediante prioridades.
 - **Fingerprinting**: estimación de sistema operativo por TTL, fabricante por MAC y banner grabbing.
 - **Enriquecimiento con IA**: parseo semántico de dispositivos UPnP/SSDP vía OpenRouter (opcional).
@@ -66,7 +68,7 @@ La aplicación sigue una arquitectura modular inspirada en **Clean Architecture*
 **Tecnologías principales**:
 - Java + Android SDK (API 26+)
 - Java NIO (`SocketChannel` + `Selector`)
-- `NsdManager` y `MulticastSocket` para mDNS/SSDP
+- `NsdManager` y `MulticastSocket` para mDNS/SSDP/WS-Discovery
 - `OkHttp3` para llamadas HTTP (macvendors.com y OpenRouter)
 - `Gson` y `SharedPreferences` para persistencia ligera
 

@@ -128,6 +128,7 @@
     <string name="ssdp">SSDP</string>
     <string name="netbios">NetBIOS</string>
     <string name="wsd">WSD</string>
+    <string name="snmp">SNMP</string>
     <string name="ports_to_scan">Ports to Scan</string>
     <string name="ports_100">100</string>
     <string name="ports_500">500</string>
@@ -176,4 +177,24 @@
     <string name="wsd_socket_timeout_hint">Socket timeout (ms)</string>
     <string name="wsd_probe_delay_hint">Delay between probes (ms)</string>
     <string name="wsd_include_onvif_label">Include ONVIF probe (IP cameras)</string>
+    <string name="snmp_community_default_hint" translatable="false">public</string>
+    <string name="snmp_community_hint">Community string(s) (comma-separated)</string>
+    <string name="snmp_timeout_hint">Timeout per host (ms)</string>
+    <string name="snmp_threads_hint">Threads</string>
+    <string name="snmp_try_v1_label">Fallback to SNMPv1 (legacy devices)</string>
+    <string name="netbios_timeout_hint">Timeout per host (ms)</string>
+    <string name="netbios_threads_hint">Threads</string>
+    <string name="netbios_retries_hint">Retries on timeout</string>
+    <string name="netbios_include_workgroup_label">Capture workgroup / domain</string>
+    <string name="mdns_service_type_timeout_hint">Service discovery timeout (ms)</string>
+    <string name="mdns_instance_timeout_hint">Instance resolution timeout (ms)</string>
+    <string name="mdns_socket_timeout_hint">Socket timeout (ms)</string>
+    <string name="mdns_send_second_query_label">Send retry query at half timeout</string>
+    <string name="scan_phase_discovery">PHASE 1/2 · DISCOVERY</string>
+    <string name="scan_phase_port_scan">PHASE 2/2 · PORT SCAN</string>
+    <plurals name="scan_open_ports_inline">
+        <item quantity="one">%1$s · %2$d open port</item>
+        <item quantity="other">%1$s · %2$d open ports</item>
+    </plurals>
+    <string name="scan_ports_scanning_host">Scanning %1$s…</string>
 </resources>

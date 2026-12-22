@@ -124,6 +124,12 @@ public class MethodConfigDialogFragment extends DialogFragment {
                 return LayoutInflater.from(context).inflate(R.layout.dialog_ssdp_config, null);
             case "WSD":
                 return LayoutInflater.from(context).inflate(R.layout.dialog_wsd_config, null);
+            case "SNMP":
+                return LayoutInflater.from(context).inflate(R.layout.dialog_snmp_config, null);
+            case "NETBIOS":
+                return LayoutInflater.from(context).inflate(R.layout.dialog_netbios_config, null);
+            case "MDNS":
+                return LayoutInflater.from(context).inflate(R.layout.dialog_mdns_config, null);
             default:
                 return null;
         }
@@ -166,6 +172,41 @@ public class MethodConfigDialogFragment extends DialogFragment {
                 ((EditText) view.findViewById(R.id.wsd_probe_delay)).setText(pm.getMethodParam("wsd", "probe_delay", wsdDefaultDelay));
                 ((SwitchCompat) view.findViewById(R.id.wsd_include_onvif)).setChecked(
                         Boolean.parseBoolean(pm.getMethodParam("wsd", "include_onvif", "true")));
+                break;
+            case "SNMP":
+                Resources resSnmp = requireContext().getResources();
+                String snmpDefaultTimeout = String.valueOf(resSnmp.getInteger(R.integer.snmp_timeout_default));
+                String snmpDefaultThreads = String.valueOf(resSnmp.getInteger(R.integer.snmp_threads_default));
+
+                ((EditText) view.findViewById(R.id.snmp_community)).setText(pm.getMethodParam("snmp", "community", "public"));
+                ((EditText) view.findViewById(R.id.snmp_timeout)).setText(pm.getMethodParam("snmp", "timeout", snmpDefaultTimeout));
+                ((EditText) view.findViewById(R.id.snmp_threads)).setText(pm.getMethodParam("snmp", "threads", snmpDefaultThreads));
+                ((SwitchCompat) view.findViewById(R.id.snmp_try_v1)).setChecked(
+                        Boolean.parseBoolean(pm.getMethodParam("snmp", "try_v1", "false")));
+                break;
+            case "NETBIOS":
+                Resources resNb = requireContext().getResources();
+                String nbDefaultTimeout = String.valueOf(resNb.getInteger(R.integer.netbios_timeout_default));
+                String nbDefaultThreads = String.valueOf(resNb.getInteger(R.integer.netbios_threads_default));
+                String nbDefaultRetries = String.valueOf(resNb.getInteger(R.integer.netbios_retries_default));
+
+                ((EditText) view.findViewById(R.id.netbios_timeout)).setText(pm.getMethodParam("netbios", "timeout", nbDefaultTimeout));
+                ((EditText) view.findViewById(R.id.netbios_threads)).setText(pm.getMethodParam("netbios", "threads", nbDefaultThreads));
+                ((EditText) view.findViewById(R.id.netbios_retries)).setText(pm.getMethodParam("netbios", "retries", nbDefaultRetries));
+                ((SwitchCompat) view.findViewById(R.id.netbios_include_workgroup)).setChecked(
+                        Boolean.parseBoolean(pm.getMethodParam("netbios", "include_workgroup", "true")));
+                break;
+            case "MDNS":
+                Resources resMdns = requireContext().getResources();
+                String mdnsDefaultSvc = String.valueOf(resMdns.getInteger(R.integer.mdns_service_type_timeout_default));
+                String mdnsDefaultInst = String.valueOf(resMdns.getInteger(R.integer.mdns_instance_timeout_default));
+                String mdnsDefaultSock = String.valueOf(resMdns.getInteger(R.integer.mdns_socket_timeout_default));
+
+                ((EditText) view.findViewById(R.id.mdns_service_type_timeout)).setText(pm.getMethodParam("mdns", "service_type_timeout", mdnsDefaultSvc));
+                ((EditText) view.findViewById(R.id.mdns_instance_timeout)).setText(pm.getMethodParam("mdns", "instance_timeout", mdnsDefaultInst));
+                ((EditText) view.findViewById(R.id.mdns_socket_timeout)).setText(pm.getMethodParam("mdns", "socket_timeout", mdnsDefaultSock));
+                ((SwitchCompat) view.findViewById(R.id.mdns_send_second_query)).setChecked(
+                        Boolean.parseBoolean(pm.getMethodParam("mdns", "send_second_query", "true")));
                 break;
         }
     }
@@ -219,6 +260,27 @@ public class MethodConfigDialogFragment extends DialogFragment {
                 pm.setMethodParam("wsd", "probe_delay", ((EditText) view.findViewById(R.id.wsd_probe_delay)).getText().toString());
                 SwitchCompat onvifSwitch = view.findViewById(R.id.wsd_include_onvif);
                 pm.setMethodParam("wsd", "include_onvif", String.valueOf(onvifSwitch.isChecked()));
+                break;
+            case "SNMP":
+                pm.setMethodParam("snmp", "community", ((EditText) view.findViewById(R.id.snmp_community)).getText().toString().trim());
+                pm.setMethodParam("snmp", "timeout", ((EditText) view.findViewById(R.id.snmp_timeout)).getText().toString());
+                pm.setMethodParam("snmp", "threads", ((EditText) view.findViewById(R.id.snmp_threads)).getText().toString());
+                SwitchCompat v1Switch = view.findViewById(R.id.snmp_try_v1);
+                pm.setMethodParam("snmp", "try_v1", String.valueOf(v1Switch.isChecked()));
+                break;
+            case "NETBIOS":
+                pm.setMethodParam("netbios", "timeout", ((EditText) view.findViewById(R.id.netbios_timeout)).getText().toString());
+                pm.setMethodParam("netbios", "threads", ((EditText) view.findViewById(R.id.netbios_threads)).getText().toString());
+                pm.setMethodParam("netbios", "retries", ((EditText) view.findViewById(R.id.netbios_retries)).getText().toString());
+                SwitchCompat wgSwitch = view.findViewById(R.id.netbios_include_workgroup);
+                pm.setMethodParam("netbios", "include_workgroup", String.valueOf(wgSwitch.isChecked()));
+                break;
+            case "MDNS":
+                pm.setMethodParam("mdns", "service_type_timeout", ((EditText) view.findViewById(R.id.mdns_service_type_timeout)).getText().toString());
+                pm.setMethodParam("mdns", "instance_timeout", ((EditText) view.findViewById(R.id.mdns_instance_timeout)).getText().toString());
+                pm.setMethodParam("mdns", "socket_timeout", ((EditText) view.findViewById(R.id.mdns_socket_timeout)).getText().toString());
+                SwitchCompat secondQuerySwitch = view.findViewById(R.id.mdns_send_second_query);
+                pm.setMethodParam("mdns", "send_second_query", String.valueOf(secondQuerySwitch.isChecked()));
                 break;
         }
     }

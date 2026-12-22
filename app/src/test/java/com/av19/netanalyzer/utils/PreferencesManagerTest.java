@@ -393,6 +393,43 @@ public class PreferencesManagerTest {
     }
 
     @Test
+    public void importAdvancedSettings_acceptsSnmpMethodAndParams() {
+        String json = "{\"version\":1,"
+                + "\"active_methods\":[\"SNMP\"],"
+                + "\"method_params\":{\"snmp\":{\"community\":\"public,private\",\"timeout\":\"1200\",\"threads\":\"20\",\"try_v1\":\"true\"}},"
+                + "\"scan_level\":\"100\"}";
+
+        assertTrue(preferencesManager.importAdvancedSettings(json));
+        assertEquals(List.of("SNMP"), preferencesManager.getActiveMethods());
+        assertEquals("public,private", preferencesManager.getMethodParam("snmp", "community", ""));
+        assertEquals("1200", preferencesManager.getMethodParam("snmp", "timeout", ""));
+        assertEquals("20", preferencesManager.getMethodParam("snmp", "threads", ""));
+        assertEquals("true", preferencesManager.getMethodParam("snmp", "try_v1", "false"));
+    }
+
+    @Test
+    public void importAdvancedSettings_acceptsNetbiosAndMdnsParams() {
+        String json = "{\"version\":1,"
+                + "\"active_methods\":[\"NETBIOS\",\"MDNS\"],"
+                + "\"method_params\":{"
+                + "\"netbios\":{\"timeout\":\"2000\",\"threads\":\"25\",\"retries\":\"2\",\"include_workgroup\":\"false\"},"
+                + "\"mdns\":{\"service_type_timeout\":\"6000\",\"instance_timeout\":\"7000\",\"socket_timeout\":\"800\",\"send_second_query\":\"false\"}"
+                + "},"
+                + "\"scan_level\":\"100\"}";
+
+        assertTrue(preferencesManager.importAdvancedSettings(json));
+        assertEquals(Arrays.asList("NETBIOS", "MDNS"), preferencesManager.getActiveMethods());
+        assertEquals("2000", preferencesManager.getMethodParam("netbios", "timeout", ""));
+        assertEquals("25", preferencesManager.getMethodParam("netbios", "threads", ""));
+        assertEquals("2", preferencesManager.getMethodParam("netbios", "retries", ""));
+        assertEquals("false", preferencesManager.getMethodParam("netbios", "include_workgroup", "true"));
+        assertEquals("6000", preferencesManager.getMethodParam("mdns", "service_type_timeout", ""));
+        assertEquals("7000", preferencesManager.getMethodParam("mdns", "instance_timeout", ""));
+        assertEquals("800", preferencesManager.getMethodParam("mdns", "socket_timeout", ""));
+        assertEquals("false", preferencesManager.getMethodParam("mdns", "send_second_query", "true"));
+    }
+
+    @Test
     public void importAdvancedSettings_invalidActiveMethods_returnsFalse() {
         // "INVALID" no es un método válido
         assertFalse(preferencesManager.importAdvancedSettings(
