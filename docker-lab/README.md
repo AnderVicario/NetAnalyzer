@@ -10,8 +10,8 @@ Entorno de simulación con 7 dispositivos "reales" en la LAN local (`192.168.0.2
 | `onvif-camera` | `192.168.0.222` | `02:42:AC:10:00:02` | 64 | **No** | 80, 554, 8080 | TCP, WSD ONVIF (`NetworkVideoTransmitter`, solo si `include_onvif=true`) |
 | `wsd-printer` | `192.168.0.223` | `02:42:AC:10:00:03` | 64 | Sí | 80, 443, 631, 9100 | ICMP, TCP, WSD (`PrintDeviceType`), mDNS (`_ipp._tcp`, `_http._tcp`) |
 | `smart-tv` | `192.168.0.224` | `02:42:AC:10:00:04` | 64 | Sí | 8008, 8443 | ICMP, SSDP (`MediaRenderer:1`, `dial:1`), mDNS (`_googlecast._tcp`) |
-| `linux-nas` | `192.168.0.225` | `02:42:AC:10:00:05` | 64 | Sí | 22, 80, 443, 445, 5000 | ICMP, TCP, mDNS (`_smb`, `_ssh`, `_http`), SSDP (`ContentDirectory:1`), NetBIOS (`SYNOLOGY-NAS`) |
-| `cisco-switch` | `192.168.0.226` | `02:42:AC:10:00:06` | **255** | Sí | 22, 80, 443 | ICMP (TTL=255), TCP |
+| `linux-nas` | `192.168.0.225` | `02:42:AC:10:00:05` | 64 | Sí | 22, 80, 443, 445, 5000 | ICMP, TCP, mDNS (`_smb`, `_ssh`, `_http`), SSDP (`ContentDirectory:1`), NetBIOS (`SYNOLOGY-NAS`), SNMPv1 (`labprivate`) |
+| `cisco-switch` | `192.168.0.226` | `02:42:AC:10:00:06` | **255** | Sí | 22, 80, 443 | ICMP (TTL=255), TCP, SNMPv2c/v1 (`public`) |
 | `stealth-web` | `192.168.0.227` | `02:42:AC:10:00:07` | 64 | **No** | 80, 443 | **Solo TCP** (control) |
 
 ## Uso
@@ -45,7 +45,7 @@ docker compose -f docker-lab/docker-compose.yml --profile verify run --rm lab-ve
    ```
 
 ### 4. Benchmark automático completo (1 comando)
-Incluye tests unitarios JVM, arranque del laboratorio Docker, verificación `nmap`, ejecución de los **7 perfiles de configuración avanzada** reales en el móvil (`LabBenchmarkInstrumentedTest`), tabla Markdown de resultados y limpieza automática:
+Incluye tests unitarios JVM, arranque del laboratorio Docker, verificación `nmap`, ejecución de los **9 perfiles de configuración avanzada** reales en el móvil (`LabBenchmarkInstrumentedTest`), tabla Markdown de resultados y limpieza automática:
 
 ```bash
 ./gradlew labBenchmark
@@ -73,6 +73,8 @@ Todos los archivos JSON son **100 % compatibles** con el botón **Importar** de 
 - `icmp_only.json` — solo `ICMP` (espera 5/7 con TTL exactos)
 - `tcp_only.json` — solo `TCP` en puerto 80 (espera 5/7 incl. `stealth-web`)
 - `multicast_only.json` — `MDNS`, `SSDP`, `WSD` (espera 5/7)
+- `snmp_only.json` — solo `SNMP` v2c con comunidad `public` (espera 1/7: `cisco-switch`; excluye `linux-nas` v1/`labprivate`)
+- `snmp_v1_private.json` — solo `SNMP` con comunidades `public,labprivate` y `try_v1=true` (espera 2/7: `cisco-switch` v2c y `linux-nas` v1)
 
 Las aserciones de cada perfil viven por separado en `docker-lab/profiles/expectations.json`.
 

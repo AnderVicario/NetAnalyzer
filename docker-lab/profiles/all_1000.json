@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "active_methods": ["ARP", "TCP", "ICMP", "MDNS", "SSDP", "NETBIOS", "WSD"],
+  "active_methods": ["ARP", "TCP", "ICMP", "MDNS", "SSDP", "NETBIOS", "WSD", "SNMP"],
   "method_params": {
     "tcp": {
       "threads": "30",
@@ -11,6 +11,12 @@
       "socket_timeout": "1000",
       "probe_delay": "50",
       "include_onvif": "true"
+    },
+    "snmp": {
+      "community": "public",
+      "timeout": "800",
+      "threads": "30",
+      "try_v1": "false"
     }
   },
   "scan_level": "1000"

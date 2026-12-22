@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Simulated LAN device responder supporting TCP, WS-Discovery, SSDP, and NetBIOS."""
+"""Simulated LAN device responder supporting TCP, WS-Discovery, SSDP, NetBIOS, and SNMP."""
 
 import os
 import re
 import socket
 import struct
 import threading
+import time
 import uuid
 import xml.etree.ElementTree as ET
 
@@ -14,6 +15,24 @@ MCAST_GROUP = "239.255.255.250"
 WSD_PORT = 3702
 SSDP_PORT = 1900
 NETBIOS_PORT = 137
+SNMP_PORT = 161
+
+OID_SYS_DESCR = "1.3.6.1.2.1.1.1.0"
+OID_SYS_OBJECT_ID = "1.3.6.1.2.1.1.2.0"
+OID_SYS_UPTIME = "1.3.6.1.2.1.1.3.0"
+OID_SYS_CONTACT = "1.3.6.1.2.1.1.4.0"
+OID_SYS_NAME = "1.3.6.1.2.1.1.5.0"
+OID_SYS_LOCATION = "1.3.6.1.2.1.1.6.0"
+
+SNMP_TAG_INTEGER = 0x02
+SNMP_TAG_OCTET_STRING = 0x04
+SNMP_TAG_NULL = 0x05
+SNMP_TAG_OID = 0x06
+SNMP_TAG_SEQUENCE = 0x30
+SNMP_TAG_TIMETICKS = 0x43
+SNMP_TAG_NO_SUCH_OBJECT = 0x80
+SNMP_TAG_GET_REQUEST = 0xA0
+SNMP_TAG_GET_RESPONSE = 0xA2
 
 NS_WSD_2005 = "http://schemas.xmlsoap.org/ws/2005/04/discovery"
 NS_WSD_2009 = "http://docs.oasis-open.org/ws-dd/ns/discovery/2009/01"
@@ -407,6 +426,264 @@ def run_netbios_responder(ip, mac, netbios_name):
             print(f"[netbios] Socket error: {e}", flush=True)
 
 
+def ber_encode_length(length):
+    if length < 0x80:
+        return bytes([length])
+    chunks = []
+    val = length
+    while val > 0:
+        chunks.append(val & 0xFF)
+        val >>= 8
+    chunks.reverse()
+    return bytes([0x80 | len(chunks)]) + bytes(chunks)
+
+
+def ber_encode_tlv(tag, content):
+    return bytes([tag & 0xFF]) + ber_encode_length(len(content)) + content
+
+
+def ber_encode_int(value):
+    if value == 0:
+        return b"\x00"
+    if value > 0:
+        byte_len = (value.bit_length() + 8) // 8
+        return value.to_bytes(byte_len, "big", signed=True)
+    byte_len = ((~value).bit_length() + 8) // 8
+    return value.to_bytes(byte_len, "big", signed=True)
+
+
+def ber_encode_uint(value):
+    if value < 0:
+        value = 0
+    if value == 0:
+        return b"\x00"
+    raw = []
+    v = value
+    while v > 0:
+        raw.append(v & 0xFF)
+        v >>= 8
+    raw.reverse()
+    if raw[0] & 0x80:
+        raw.insert(0, 0x00)
+    return bytes(raw)
+
+
+def _ber_encode_base128(value):
+    parts = [value & 0x7F]
+    value >>= 7
+    while value > 0:
+        parts.append((value & 0x7F) | 0x80)
+        value >>= 7
+    parts.reverse()
+    return bytes(parts)
+
+
+def ber_encode_oid(oid):
+    arcs = [int(p) for p in oid.strip(".").split(".") if p != ""]
+    if len(arcs) < 2:
+        raise ValueError(f"Invalid OID: {oid}")
+    out = bytearray(_ber_encode_base128(arcs[0] * 40 + arcs[1]))
+    for arc in arcs[2:]:
+        out.extend(_ber_encode_base128(arc))
+    return bytes(out)
+
+
+def ber_read_tlv(data, pos, end):
+    if pos >= end:
+        raise ValueError("Unexpected end of BER data (tag)")
+    tag = data[pos]
+    pos += 1
+    if pos >= end:
+        raise ValueError("Unexpected end of BER data (length)")
+    first = data[pos]
+    pos += 1
+    if first < 0x80:
+        length = first
+    elif first == 0x80:
+        raise ValueError("Indefinite BER length not supported")
+    else:
+        num_bytes = first & 0x7F
+        if num_bytes > 4 or pos + num_bytes > end:
+            raise ValueError("Invalid BER length bytes")
+        length = int.from_bytes(data[pos:pos + num_bytes], "big", signed=False)
+        pos += num_bytes
+    val_end = pos + length
+    if val_end > end:
+        raise ValueError("BER value exceeds buffer bounds")
+    return tag, data[pos:val_end], val_end
+
+
+def ber_decode_int(raw):
+    if not raw or len(raw) > 8:
+        raise ValueError("Invalid BER integer length")
+    return int.from_bytes(raw, "big", signed=True)
+
+
+def ber_decode_oid(raw):
+    if not raw:
+        raise ValueError("Empty OID")
+    pos = 0
+    end = len(raw)
+
+    def read_subid():
+        nonlocal pos
+        val = 0
+        count = 0
+        while True:
+            if pos >= end or count >= 9:
+                raise ValueError("Malformed OID sub-identifier")
+            b = raw[pos]
+            pos += 1
+            count += 1
+            val = (val << 7) | (b & 0x7F)
+            if (b & 0x80) == 0:
+                return val
+
+    first = read_subid()
+    if first < 40:
+        arcs = [0, first]
+    elif first < 80:
+        arcs = [1, first - 40]
+    else:
+        arcs = [2, first - 80]
+    while pos < end:
+        arcs.append(read_subid())
+        if len(arcs) > 128:
+            raise ValueError("OID too long")
+    return ".".join(str(a) for a in arcs)
+
+
+def handle_snmp_request(data, community, allowed_versions, mib_values, start_time):
+    try:
+        tag, msg_bytes, _ = ber_read_tlv(data, 0, len(data))
+        if tag != SNMP_TAG_SEQUENCE:
+            return None
+
+        pos = 0
+        end = len(msg_bytes)
+
+        v_tag, v_raw, pos = ber_read_tlv(msg_bytes, pos, end)
+        if v_tag != SNMP_TAG_INTEGER:
+            return None
+        version = ber_decode_int(v_raw)
+        version_name = "v1" if version == 0 else ("v2c" if version == 1 else None)
+        if version_name is None or version_name not in allowed_versions:
+            return None
+
+        c_tag, c_raw, pos = ber_read_tlv(msg_bytes, pos, end)
+        if c_tag != SNMP_TAG_OCTET_STRING:
+            return None
+        req_community = c_raw.decode("utf-8", errors="strict")
+        if req_community != community:
+            return None
+
+        pdu_tag, pdu_bytes, _ = ber_read_tlv(msg_bytes, pos, end)
+        if pdu_tag != SNMP_TAG_GET_REQUEST:
+            return None
+
+        p_pos = 0
+        p_end = len(pdu_bytes)
+        r_tag, r_raw, p_pos = ber_read_tlv(pdu_bytes, p_pos, p_end)
+        if r_tag != SNMP_TAG_INTEGER:
+            return None
+        request_id = ber_decode_int(r_raw)
+
+        # Skip error-status and error-index
+        es_tag, _, p_pos = ber_read_tlv(pdu_bytes, p_pos, p_end)
+        ei_tag, _, p_pos = ber_read_tlv(pdu_bytes, p_pos, p_end)
+        if es_tag != SNMP_TAG_INTEGER or ei_tag != SNMP_TAG_INTEGER:
+            return None
+
+        vbl_tag, vbl_bytes, _ = ber_read_tlv(pdu_bytes, p_pos, p_end)
+        if vbl_tag != SNMP_TAG_SEQUENCE:
+            return None
+
+        requested_oids = []
+        vb_pos = 0
+        vb_end = len(vbl_bytes)
+        while vb_pos < vb_end:
+            item_tag, item_bytes, vb_pos = ber_read_tlv(vbl_bytes, vb_pos, vb_end)
+            if item_tag != SNMP_TAG_SEQUENCE:
+                return None
+            oid_tag, oid_raw, _ = ber_read_tlv(item_bytes, 0, len(item_bytes))
+            if oid_tag != SNMP_TAG_OID:
+                return None
+            requested_oids.append(ber_decode_oid(oid_raw))
+
+        uptime_ticks = 123456 + max(0, int((time.monotonic() - start_time) * 100))
+        error_status = 0
+        error_index = 0
+        out_varbinds = bytearray()
+
+        for idx, oid in enumerate(requested_oids, start=1):
+            encoded_oid = ber_encode_tlv(SNMP_TAG_OID, ber_encode_oid(oid))
+            if oid == OID_SYS_UPTIME:
+                val_tlv = ber_encode_tlv(SNMP_TAG_TIMETICKS, ber_encode_uint(uptime_ticks))
+            elif oid in mib_values:
+                val_tag, val_str = mib_values[oid]
+                if val_tag == SNMP_TAG_OID:
+                    val_tlv = ber_encode_tlv(SNMP_TAG_OID, ber_encode_oid(val_str))
+                else:
+                    val_tlv = ber_encode_tlv(SNMP_TAG_OCTET_STRING, val_str.encode("utf-8"))
+            else:
+                if version == 0:
+                    if error_status == 0:
+                        error_status = 2  # noSuchName
+                        error_index = idx
+                    val_tlv = ber_encode_tlv(SNMP_TAG_NULL, b"")
+                else:
+                    val_tlv = ber_encode_tlv(SNMP_TAG_NO_SUCH_OBJECT, b"")
+
+            out_varbinds.extend(ber_encode_tlv(SNMP_TAG_SEQUENCE, encoded_oid + val_tlv))
+
+        resp_pdu_content = (
+            ber_encode_tlv(SNMP_TAG_INTEGER, ber_encode_int(request_id))
+            + ber_encode_tlv(SNMP_TAG_INTEGER, ber_encode_int(error_status))
+            + ber_encode_tlv(SNMP_TAG_INTEGER, ber_encode_int(error_index))
+            + ber_encode_tlv(SNMP_TAG_SEQUENCE, bytes(out_varbinds))
+        )
+        msg_content = (
+            ber_encode_tlv(SNMP_TAG_INTEGER, ber_encode_int(version))
+            + ber_encode_tlv(SNMP_TAG_OCTET_STRING, req_community.encode("utf-8"))
+            + ber_encode_tlv(SNMP_TAG_GET_RESPONSE, resp_pdu_content)
+        )
+        return ber_encode_tlv(SNMP_TAG_SEQUENCE, msg_content)
+    except (ValueError, UnicodeDecodeError):
+        return None
+
+
+def run_snmp_responder(
+    ip, community, allowed_versions, sys_descr, sys_oid, sys_name, sys_contact, sys_location
+):
+    mib_values = {
+        OID_SYS_DESCR: (SNMP_TAG_OCTET_STRING, sys_descr),
+        OID_SYS_OBJECT_ID: (SNMP_TAG_OID, sys_oid),
+        OID_SYS_CONTACT: (SNMP_TAG_OCTET_STRING, sys_contact),
+        OID_SYS_NAME: (SNMP_TAG_OCTET_STRING, sys_name),
+        OID_SYS_LOCATION: (SNMP_TAG_OCTET_STRING, sys_location),
+    }
+    start_time = time.monotonic()
+
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    sock.bind(("0.0.0.0", SNMP_PORT))
+    versions_str = ",".join(sorted(allowed_versions))
+    print(
+        f"[snmp] Listening on {ip}:{SNMP_PORT} community={community} versions={versions_str} sysName={sys_name}",
+        flush=True,
+    )
+
+    while True:
+        try:
+            data, addr = sock.recvfrom(4096)
+            reply = handle_snmp_request(data, community, allowed_versions, mib_values, start_time)
+            if reply is not None:
+                sock.sendto(reply, addr)
+                print(f"[snmp] Replied ({sys_name}) to {addr[0]}:{addr[1]}", flush=True)
+        except OSError as e:
+            print(f"[snmp] Socket error: {e}", flush=True)
+
+
 def main():
     ip = os.getenv("DEVICE_IP", "0.0.0.0").strip()
     mac = get_device_mac()
@@ -418,6 +695,17 @@ def main():
     wsd_profile = os.getenv("WSD_PROFILE", "windows").strip()
     enable_netbios = get_env_bool("ENABLE_NETBIOS", False)
     netbios_name = os.getenv("NETBIOS_NAME", hostname).strip()
+    enable_snmp = get_env_bool("ENABLE_SNMP", False)
+    snmp_community = os.getenv("SNMP_COMMUNITY", "public").strip()
+    snmp_versions_raw = os.getenv("SNMP_VERSIONS", "v2c,v1").strip()
+    snmp_versions = {v.strip().lower() for v in snmp_versions_raw.split(",") if v.strip()}
+    if not snmp_versions:
+        snmp_versions = {"v2c", "v1"}
+    snmp_sys_descr = os.getenv("SNMP_SYS_DESCR", f"Linux {hostname}").strip()
+    snmp_sys_oid = os.getenv("SNMP_SYS_OID", "1.3.6.1.4.1.8072.3.2.10").strip()
+    snmp_sys_name = os.getenv("SNMP_SYS_NAME", hostname).strip()
+    snmp_sys_contact = os.getenv("SNMP_SYS_CONTACT", "admin@lab.local").strip()
+    snmp_sys_location = os.getenv("SNMP_SYS_LOCATION", "Docker Lab").strip()
 
     device_uuid = str(uuid.uuid5(uuid.NAMESPACE_DNS, f"{hostname}.{ip}"))
 
@@ -458,6 +746,24 @@ def main():
         t = threading.Thread(
             target=run_netbios_responder,
             args=(ip, mac, netbios_name),
+            daemon=True,
+        )
+        t.start()
+        threads.append(t)
+
+    if enable_snmp:
+        t = threading.Thread(
+            target=run_snmp_responder,
+            args=(
+                ip,
+                snmp_community,
+                snmp_versions,
+                snmp_sys_descr,
+                snmp_sys_oid,
+                snmp_sys_name,
+                snmp_sys_contact,
+                snmp_sys_location,
+            ),
             daemon=True,
         )
         t.start()

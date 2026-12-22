@@ -17,6 +17,9 @@ WSD_PORT = 3702
 SSDP_PORT = 1900
 MDNS_GROUP = "224.0.0.251"
 MDNS_PORT = 5353
+SNMP_PORT = 161
+SNMP_OID_SYS_DESCR = "1.3.6.1.2.1.1.1.0"
+SNMP_OID_SYS_NAME = "1.3.6.1.2.1.1.5.0"
 ALL_LAB_PORTS = "22,80,443,445,554,631,3389,5000,5357,8008,8080,8443,9100"
 
 
@@ -270,6 +273,233 @@ def check_mdns(devices):
     return ok
 
 
+def _ber_len(length):
+    if length < 0x80:
+        return bytes([length])
+    chunks = []
+    v = length
+    while v > 0:
+        chunks.append(v & 0xFF)
+        v >>= 8
+    chunks.reverse()
+    return bytes([0x80 | len(chunks)]) + bytes(chunks)
+
+
+def _ber_tlv(tag, content):
+    return bytes([tag & 0xFF]) + _ber_len(len(content)) + content
+
+
+def _ber_int(value):
+    if value == 0:
+        return b"\x00"
+    byte_len = (value.bit_length() + 8) // 8 if value >= 0 else ((~value).bit_length() + 8) // 8
+    return value.to_bytes(byte_len, "big", signed=True)
+
+
+def _ber_oid(oid):
+    arcs = [int(p) for p in oid.strip(".").split(".")]
+    out = bytearray()
+
+    def enc_sub(val):
+        tmp = [val & 0x7F]
+        val >>= 7
+        while val > 0:
+            tmp.append((val & 0x7F) | 0x80)
+            val >>= 7
+        tmp.reverse()
+        out.extend(tmp)
+
+    enc_sub(arcs[0] * 40 + arcs[1])
+    for arc in arcs[2:]:
+        enc_sub(arc)
+    return bytes(out)
+
+
+def _ber_read_tlv(data, pos, end):
+    if pos >= end:
+        raise ValueError("EOF tag")
+    tag = data[pos]
+    pos += 1
+    if pos >= end:
+        raise ValueError("EOF length")
+    first = data[pos]
+    pos += 1
+    if first < 0x80:
+        length = first
+    elif first == 0x80:
+        raise ValueError("Indefinite length")
+    else:
+        n = first & 0x7F
+        if n > 4 or pos + n > end:
+            raise ValueError("Bad length")
+        length = int.from_bytes(data[pos:pos + n], "big")
+        pos += n
+    if pos + length > end:
+        raise ValueError("Truncated value")
+    return tag, data[pos:pos + length], pos + length
+
+
+def _ber_decode_oid(raw):
+    pos = 0
+    end = len(raw)
+
+    def read_sub():
+        nonlocal pos
+        val = 0
+        while True:
+            if pos >= end:
+                raise ValueError("Truncated OID")
+            b = raw[pos]
+            pos += 1
+            val = (val << 7) | (b & 0x7F)
+            if (b & 0x80) == 0:
+                return val
+
+    first = read_sub()
+    arcs = [0, first] if first < 40 else ([1, first - 40] if first < 80 else [2, first - 80])
+    while pos < end:
+        arcs.append(read_sub())
+    return ".".join(str(a) for a in arcs)
+
+
+def build_snmp_get_request(version, community, request_id, oids):
+    ver_int = 0 if version == "v1" else 1
+    vbl = b"".join(_ber_tlv(0x30, _ber_tlv(0x06, _ber_oid(o)) + _ber_tlv(0x05, b"")) for o in oids)
+    pdu = (
+        _ber_tlv(0x02, _ber_int(request_id))
+        + _ber_tlv(0x02, _ber_int(0))
+        + _ber_tlv(0x02, _ber_int(0))
+        + _ber_tlv(0x30, vbl)
+    )
+    msg = (
+        _ber_tlv(0x02, _ber_int(ver_int))
+        + _ber_tlv(0x04, community.encode("utf-8"))
+        + _ber_tlv(0xA0, pdu)
+    )
+    return _ber_tlv(0x30, msg)
+
+
+def parse_snmp_get_response(data, expected_req_id=None):
+    try:
+        tag, msg, _ = _ber_read_tlv(data, 0, len(data))
+        if tag != 0x30:
+            return None
+        pos, end = 0, len(msg)
+        vt, vr, pos = _ber_read_tlv(msg, pos, end)
+        ct, _, pos = _ber_read_tlv(msg, pos, end)
+        pt, pdu, _ = _ber_read_tlv(msg, pos, end)
+        if vt != 0x02 or ct != 0x04 or pt != 0xA2:
+            return None
+        p_pos, p_end = 0, len(pdu)
+        rt, rr, p_pos = _ber_read_tlv(pdu, p_pos, p_end)
+        est, esr, p_pos = _ber_read_tlv(pdu, p_pos, p_end)
+        eit, _, p_pos = _ber_read_tlv(pdu, p_pos, p_end)
+        vblt, vbl, _ = _ber_read_tlv(pdu, p_pos, p_end)
+        if rt != 0x02 or est != 0x02 or eit != 0x02 or vblt != 0x30:
+            return None
+        req_id = int.from_bytes(rr, "big", signed=True)
+        if expected_req_id is not None and req_id != expected_req_id:
+            return None
+        error_status = int.from_bytes(esr, "big", signed=True)
+        values = {}
+        vb_pos, vb_end = 0, len(vbl)
+        while vb_pos < vb_end:
+            it, item, vb_pos = _ber_read_tlv(vbl, vb_pos, vb_end)
+            if it != 0x30:
+                return None
+            ot, oraw, ipos = _ber_read_tlv(item, 0, len(item))
+            if ot != 0x06:
+                return None
+            oid = _ber_decode_oid(oraw)
+            val_tag, val_raw, _ = _ber_read_tlv(item, ipos, len(item))
+            if val_tag == 0x04:
+                values[oid] = val_raw.decode("utf-8", errors="ignore")
+            elif val_tag == 0x06:
+                values[oid] = _ber_decode_oid(val_raw)
+        return {"error_status": error_status, "values": values}
+    except (ValueError, IndexError):
+        return None
+
+
+def send_snmp_probe(ip, version, community, oids, timeout=1.5):
+    req_id = uuid.uuid4().int & 0x3FFFFFFF
+    pkt = build_snmp_get_request(version, community, req_id, oids)
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
+    sock.settimeout(timeout)
+    try:
+        sock.sendto(pkt, (ip, SNMP_PORT))
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            remaining = max(0.05, deadline - time.time())
+            sock.settimeout(remaining)
+            try:
+                data, addr = sock.recvfrom(4096)
+                if addr[0] != ip:
+                    continue
+                parsed = parse_snmp_get_response(data, req_id)
+                if parsed is not None:
+                    return parsed
+            except socket.timeout:
+                break
+        return None
+    finally:
+        sock.close()
+
+
+def check_snmp(devices):
+    print("\n=== 7. SNMP Verification (UDP 161 probe + nmap snmp-sysdescr) ===")
+    targets = [d for d in devices if "SNMP" in d["protocols"]]
+    oids = [SNMP_OID_SYS_DESCR, SNMP_OID_SYS_NAME]
+    ok = True
+
+    for d in targets:
+        ip = d["ip"]
+        community = d.get("snmp_community", "public")
+        versions = d.get("snmp_versions", ["v2c"])
+        primary_ver = versions[0]
+
+        pos_resp = send_snmp_probe(ip, primary_ver, community, oids)
+        pos_ok = (
+            pos_resp is not None
+            and pos_resp["error_status"] == 0
+            and bool(pos_resp["values"].get(SNMP_OID_SYS_DESCR))
+            and bool(pos_resp["values"].get(SNMP_OID_SYS_NAME))
+        )
+
+        neg_resp = send_snmp_probe(ip, primary_ver, "wrongcommunity", oids, timeout=0.6)
+        neg_ok = neg_resp is None
+
+        ver_iso_ok = True
+        if "v2c" not in versions:
+            v2_resp = send_snmp_probe(ip, "v2c", community, oids, timeout=0.6)
+            ver_iso_ok = v2_resp is None
+
+        _, nmap_out = run_cmd([
+            "nmap", "-sU", "-Pn", "-p", "161",
+            "--script", "snmp-sysdescr",
+            "--script-args", f"creds.snmp={community},snmp.version={primary_ver}",
+            ip,
+        ])
+        expected_name = d.get("expected_hostname") or ""
+        nmap_ok = (
+            "System uptime:" in nmap_out
+            or "System description" in nmap_out
+            or "sysDescr" in nmap_out
+            or (bool(expected_name) and expected_name.lower() in nmap_out.lower())
+        )
+
+        passed = pos_ok and neg_ok and ver_iso_ok and nmap_ok
+        status = "PASS" if passed else "FAIL"
+        if not passed:
+            ok = False
+        print(
+            f"  [{status}] {d['name']:16s} ({ip}) "
+            f"ver={primary_ver} pos_ok={pos_ok} wrong_comm_dropped={neg_ok} "
+            f"ver_isolation_ok={ver_iso_ok} nmap_sysdescr={nmap_ok}"
+        )
+    return ok
+
+
 def main():
     with open("/app/ground_truth.json", "r", encoding="utf-8") as f:
         truth = json.load(f)
@@ -283,6 +513,7 @@ def main():
         ("WS-Discovery", check_wsd(devices)),
         ("SSDP/UPnP", check_ssdp(devices)),
         ("mDNS", check_mdns(devices)),
+        ("SNMP", check_snmp(devices)),
     ]
 
     print("\n=== SUMMARY ===")

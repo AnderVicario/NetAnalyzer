@@ -75,13 +75,15 @@
       "ttl": 64,
       "icmp": true,
       "expected_ports": [22, 80, 443, 445, 5000],
-      "protocols": ["ICMP", "TCP", "MDNS", "SSDP", "NETBIOS"],
+      "protocols": ["ICMP", "TCP", "MDNS", "SSDP", "NETBIOS", "SNMP"],
       "expected_hostname": "SYNOLOGY-NAS",
       "expected_os": null,
       "expected_model": "Synology DS920+",
       "expected_vendor": null,
       "expected_device_type": null,
       "netbios_name": "SYNOLOGY-NAS",
+      "snmp_community": "labprivate",
+      "snmp_versions": ["v1"],
       "ssdp_st": [
         "urn:schemas-upnp-org:service:ContentDirectory:1"
       ],
@@ -95,12 +97,14 @@
       "ttl": 255,
       "icmp": true,
       "expected_ports": [22, 80, 443],
-      "protocols": ["ICMP", "TCP"],
-      "expected_hostname": null,
-      "expected_os": "Solaris / AIX / Cisco",
-      "expected_model": null,
-      "expected_vendor": null,
-      "expected_device_type": null
+      "protocols": ["ICMP", "TCP", "SNMP"],
+      "expected_hostname": "cisco-switch",
+      "expected_os": "Cisco IOS",
+      "expected_model": "C2960",
+      "expected_vendor": "Cisco",
+      "expected_device_type": "Network Switch (SNMP)",
+      "snmp_community": "public",
+      "snmp_versions": ["v2c", "v1"]
     },
     {
       "name": "stealth-web",

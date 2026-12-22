@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "active_methods": ["SNMP"],
+  "method_params": {
+    "snmp": {
+      "community": "public,labprivate",
+      "timeout": "800",
+      "threads": "30",
+      "try_v1": "true"
+    }
+  },
+  "scan_level": "100"
+}

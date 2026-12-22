@@ -20,7 +20,7 @@
     },
     {
       "name": "auto",
-      "description": "Default AUTO profile (ICMP, mDNS, SSDP, NetBIOS, WSD)",
+      "description": "Default AUTO profile (ICMP, mDNS, SSDP, NetBIOS, WSD, SNMP)",
       "must_find": [
         "192.168.0.221",
         "192.168.0.222",
@@ -153,6 +153,72 @@
       "check_ports": false,
       "check_metadata": false,
       "check_ttl": false,
+      "max_duration_sec": 90
+    },
+    {
+      "name": "snmp_only",
+      "description": "SNMPv2c only with default public community",
+      "must_find": [
+        "192.168.0.226"
+      ],
+      "must_not_find": [
+        "192.168.0.221",
+        "192.168.0.222",
+        "192.168.0.223",
+        "192.168.0.224",
+        "192.168.0.225",
+        "192.168.0.227"
+      ],
+      "check_ports": false,
+      "check_metadata": false,
+      "check_ttl": false,
+      "expected_fields": {
+        "192.168.0.226": {
+          "hostname": "cisco-switch",
+          "os": "Cisco IOS",
+          "model": "C2960",
+          "vendor": "Cisco",
+          "SNMP_VERSION": "v2c",
+          "device_type": "Network Switch (SNMP)"
+        }
+      },
+      "max_duration_sec": 60
+    },
+    {
+      "name": "snmp_v1_private",
+      "description": "SNMP with multiple communities (public,labprivate) and SNMPv1 fallback enabled",
+      "must_find": [
+        "192.168.0.225",
+        "192.168.0.226"
+      ],
+      "must_not_find": [
+        "192.168.0.221",
+        "192.168.0.222",
+        "192.168.0.223",
+        "192.168.0.224",
+        "192.168.0.227"
+      ],
+      "check_ports": false,
+      "check_metadata": false,
+      "check_ttl": false,
+      "expected_fields": {
+        "192.168.0.225": {
+          "hostname": "SYNOLOGY-NAS",
+          "os": "Linux",
+          "model": "DS920+",
+          "vendor": "Synology",
+          "SNMP_VERSION": "v1",
+          "device_type": "NAS (SNMP)"
+        },
+        "192.168.0.226": {
+          "hostname": "cisco-switch",
+          "os": "Cisco IOS",
+          "model": "C2960",
+          "vendor": "Cisco",
+          "SNMP_VERSION": "v2c",
+          "device_type": "Network Switch (SNMP)"
+        }
+      },
       "max_duration_sec": 90
     }
   ]
