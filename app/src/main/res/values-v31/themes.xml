@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.NetAnalyzer.Splash" parent="Theme.NetAnalyzer.Light">
+        <item name="android:windowBackground">#FFFFFFFF</item>
+        <item name="android:windowSplashScreenBackground">#FFFFFFFF</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+    </style>
+</resources>
