@@ -24,20 +24,21 @@ El funcionamiento se articula en torno a un flujo de descubrimiento, análisis y
    - **ARP**: lectura de la tabla ARP del sistema (solo en versiones donde está permitido).
    - **ICMP**: ping nativo para detectar hosts accesibles.
    - **TCP**: conexiones a puertos comunes para inferir actividad.
-   - **mDNS/DNS-SD**: consultas multicast para resolver nombres `.local` y servicios anunciados.
-   - **SSDP (UPnP)**: envío de `M-SEARCH` para obtener descripciones XML de dispositivos IoT.
+   - **mDNS/DNS-SD**: consultas multicast para resolver nombres `.local` y servicios anunciados, incluyendo sondeo opcional de servicios móviles comunes (Apple Companion/AirPlay/Google Cast/ADB), decodificación TXT de Quick Share, filtrado de nombres opacos, mapeo de modelos Apple y resolución inversa mDNS (`PTR`) opcional.
+   - **SSDP (UPnP)**: envío de `M-SEARCH` y parseo offline de las descripciones XML UPnP mediante un parser determinista integrado (fabricante, modelo, SO, número de serie, MAC, puertos y servicios).
    - **NetBIOS**: consultas NBSTAT para entornos Windows.
    - **WS-Discovery**: sondeos SOAP multicast para detectar equipos Windows, impresoras WSD y cámaras IP ONVIF.
    - **SNMP**: consultas UDP 161 (SNMPv2c con reintento opcional en SNMPv1) para leer el grupo `system` de MIB-2 en routers, switches, impresoras y NAS.
+   - **Reverse DNS (`RDNS`)**: consultas `PTR` directas por UDP 53 a los servidores DNS locales/privados para recuperar nombres DHCP (incluidos móviles silenciosos).
 
 2. **Fusión y correlación de información.** Los resultados de todos los métodos se consolidan en una colección thread-safe (`ListDeviceInfo`) que utiliza la dirección IP como clave primaria. Cada campo (sistema operativo, hostname, modelo, fabricante) se encapsula en un `PriorityValue` con un nivel de confianza, de modo que la información más fiable prevalece sobre la menos fiable, independientemente del orden de llegada de los datos.
 
 3. **Fingerprinting.** Se infiere información adicional a partir de:
    - El **TTL** de las respuestas ICMP/TCP (estimación del sistema operativo).
-   - Los **prefijos OUI** de las direcciones MAC (fabricante).
-   - Los **banners** de servicios (SSH, HTTP, etc.).
+   - Los **prefijos OUI** de las direcciones MAC (fabricante) y la detección del **bit LAA** (MAC privadas/aleatorias de móviles, evitando consultas OUI inútiles).
+   - Puertos delatores de móvil (p. ej. TCP `62078` `lockdownd` para iOS/iPadOS) y **banners** de servicios (SSH, HTTP, etc.).
 
-4. **Enriquecimiento con IA (opcional).** Durante el descubrimiento SSDP, las cabeceras y los XML de descripción se envían a un modelo de lenguaje alojado en OpenRouter.ai, que devuelve un JSON estructurado con fabricante, modelo, sistema operativo, número de serie y servicios. Este módulo se configura con una clave API propia del usuario.
+4. **Enriquecimiento con IA (fallback opcional).** Tras ejecutar el parser determinista offline de SSDP/UPnP, si el usuario ha configurado una clave API de OpenRouter.ai y aún faltan campos clave, las cabeceras y los XML se pueden enviar al modelo de lenguaje como segundo nivel para completar los datos restantes.
 
 5. **Escaneo de puertos.** Una vez identificados los hosts activos, se lanza un escaneo TCP concurrente con Java NIO sobre un conjunto configurable de puertos (top 100, 500 o 1000).
 
@@ -45,7 +46,7 @@ El funcionamiento se articula en torno a un flujo de descubrimiento, análisis y
 
 ## Características principales
 
-- **Detección múltiple de dispositivos**: ARP, ICMP, TCP, mDNS, SSDP, NetBIOS, WS-Discovery y SNMP, ejecutados en paralelo.
+- **Detección múltiple de dispositivos**: ARP, ICMP, TCP, mDNS, SSDP, NetBIOS, WS-Discovery, SNMP y Reverse DNS (`RDNS`), ejecutados en paralelo.
 - **Fusión inteligente de datos**: evita duplicados y resuelve contradicciones mediante prioridades.
 - **Fingerprinting**: estimación de sistema operativo por TTL, fabricante por MAC y banner grabbing.
 - **Enriquecimiento con IA**: parseo semántico de dispositivos UPnP/SSDP vía OpenRouter (opcional).
@@ -74,9 +75,12 @@ La aplicación sigue una arquitectura modular inspirada en **Clean Architecture*
 
 ## Requisitos y permisos
 
-- **Android 8.0 (API 26)** o superior.
-- Permisos: `INTERNET`, `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE`, `ACCESS_FINE_LOCATION` (para obtener SSID/BSSID).
-- Android 13+: `NEARBY_WIFI_DEVICES` y `POST_NOTIFICATIONS`.
+- **Android 7.0 (API 24)** o superior (`targetSdk 36`; preparado para Android 17 / API 37).
+- Permisos normales: `INTERNET`, `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE`, `CHANGE_WIFI_MULTICAST_STATE`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC` (tipo de servicio en primer plano obligatorio en Android 14+, con soporte `onTimeout` para Android 15+).
+- Permisos en tiempo de ejecución (solicitados en el primer arranque con un diálogo explicativo):
+  - `ACCESS_FINE_LOCATION` y `ACCESS_COARSE_LOCATION` (para leer SSID/BSSID del Wi-Fi conectado).
+  - Android 13+ (API 33+): `NEARBY_WIFI_DEVICES` y `POST_NOTIFICATIONS`.
+  - Android 17+ (API 37+): `ACCESS_LOCAL_NETWORK` (declarado en el manifest y solicitado en tiempo de ejecución en Android 17+ independientemente de `targetSdk`).
 - **No requiere root** en ninguna versión.
 
 ## Uso

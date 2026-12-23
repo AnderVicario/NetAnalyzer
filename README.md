@@ -24,20 +24,21 @@ Its operation is based on a flow of discovery, analysis, and enrichment:
    - **ARP**: reading the system ARP table (only on versions where permitted).
    - **ICMP**: native ping to detect reachable hosts.
    - **TCP**: connections to common ports to infer activity.
-   - **mDNS/DNS-SD**: multicast queries to resolve `.local` names and advertised services.
-   - **SSDP (UPnP)**: sending `M-SEARCH` to obtain XML descriptions from IoT devices.
+   - **mDNS/DNS-SD**: multicast queries to resolve `.local` names and advertised services, including optional probing of common mobile services (Apple Companion/AirPlay/Google Cast/ADB), Quick Share TXT decoding, opaque-name filtering, Apple model mapping, and optional Reverse mDNS (`PTR`) lookup.
+   - **SSDP (UPnP)**: sending `M-SEARCH` and parsing UPnP device description XMLs offline with a built-in deterministic parser (manufacturer, model, OS, serial number, MAC, ports, and services).
    - **NetBIOS**: NBSTAT queries for Windows environments.
    - **WS-Discovery**: SOAP multicast probes to detect Windows devices, WSD printers, and ONVIF IP cameras.
    - **SNMP**: UDP 161 queries (SNMPv2c with optional SNMPv1 fallback) to read MIB-2 `system` info from routers, switches, printers, and NAS devices.
+   - **Reverse DNS (`RDNS`)**: direct UDP 53 `PTR` queries against local/private DNS servers to recover DHCP hostnames (including silent mobile devices).
 
 2. **Information fusion and correlation.** Results from all methods are consolidated into a thread-safe collection (`ListDeviceInfo`) that uses the IP address as the primary key. Each field (operating system, hostname, model, manufacturer) is wrapped in a `PriorityValue` with a confidence level, so the most reliable information prevails over less reliable data, regardless of the order in which results arrive.
 
 3. **Fingerprinting.** Additional information is inferred from:
    - The **TTL** of ICMP/TCP responses (operating system estimate).
-   - The **OUI prefixes** of MAC addresses (manufacturer).
-   - Service **banners** (SSH, HTTP, etc.).
+   - The **OUI prefixes** of MAC addresses (manufacturer) and **LAA bit detection** (private/randomized mobile MACs, skipping redundant OUI API lookups).
+   - Well-known mobile/service ports (e.g., TCP `62078` `lockdownd` for iOS/iPadOS) and service **banners** (SSH, HTTP, etc.).
 
-4. **AI enrichment (optional).** During SSDP discovery, headers and XML descriptions are sent to a language model hosted on OpenRouter.ai, which returns a structured JSON object with manufacturer, model, operating system, serial number, and services. This module is configured with the user's own API key.
+4. **AI enrichment (optional fallback).** After the built-in offline SSDP/UPnP parser runs, if the user has configured an OpenRouter.ai API key and core fields are still missing, headers and XML descriptions can be sent to a language model as a second-level fallback to fill in remaining details.
 
 5. **Port scanning.** Once active hosts are identified, a concurrent TCP scan is launched using Java NIO over a configurable set of ports (top 100, 500, or 1000).
 
@@ -45,7 +46,7 @@ Its operation is based on a flow of discovery, analysis, and enrichment:
 
 ## Main features
 
-- **Multiple device detection**: ARP, ICMP, TCP, mDNS, SSDP, NetBIOS, WS-Discovery, and SNMP, executed in parallel.
+- **Multiple device detection**: ARP, ICMP, TCP, mDNS, SSDP, NetBIOS, WS-Discovery, SNMP, and Reverse DNS (`RDNS`), executed in parallel.
 - **Smart data fusion**: avoids duplicates and resolves contradictions through priorities.
 - **Fingerprinting**: operating system estimation via TTL, manufacturer via MAC, and banner grabbing.
 - **AI enrichment**: semantic parsing of UPnP/SSDP devices via OpenRouter (optional).
@@ -74,9 +75,12 @@ The application follows a modular architecture inspired by **Clean Architecture*
 
 ## Requirements and permissions
 
-- **Android 8.0 (API 26)** or higher.
-- Permissions: `INTERNET`, `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE`, `ACCESS_FINE_LOCATION` (to obtain SSID/BSSID).
-- Android 13+: `NEARBY_WIFI_DEVICES` and `POST_NOTIFICATIONS`.
+- **Android 7.0 (API 24)** or higher (`targetSdk 36`; forward-compatible with Android 17 / API 37).
+- Normal permissions: `INTERNET`, `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE`, `CHANGE_WIFI_MULTICAST_STATE`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC` (Android 14+ foreground service type with `onTimeout` handling for Android 15+).
+- Runtime permissions (requested on first launch with an explanatory dialog):
+  - `ACCESS_FINE_LOCATION` & `ACCESS_COARSE_LOCATION` (to read connected Wi-Fi SSID/BSSID).
+  - Android 13+ (API 33+): `NEARBY_WIFI_DEVICES` and `POST_NOTIFICATIONS`.
+  - Android 17+ (API 37+): `ACCESS_LOCAL_NETWORK` (declared in the manifest and requested at runtime on Android 17+ regardless of `targetSdk`).
 - **Does not require root** on any version.
 
 ## Usage
