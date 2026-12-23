@@ -413,7 +413,7 @@ public class PreferencesManagerTest {
                 + "\"active_methods\":[\"NETBIOS\",\"MDNS\"],"
                 + "\"method_params\":{"
                 + "\"netbios\":{\"timeout\":\"2000\",\"threads\":\"25\",\"retries\":\"2\",\"include_workgroup\":\"false\"},"
-                + "\"mdns\":{\"service_type_timeout\":\"6000\",\"instance_timeout\":\"7000\",\"socket_timeout\":\"800\",\"send_second_query\":\"false\"}"
+                + "\"mdns\":{\"service_type_timeout\":\"6000\",\"instance_timeout\":\"7000\",\"socket_timeout\":\"800\",\"send_second_query\":\"false\",\"probe_known_services\":\"false\",\"reverse_lookup\":\"false\"}"
                 + "},"
                 + "\"scan_level\":\"100\"}";
 
@@ -427,6 +427,26 @@ public class PreferencesManagerTest {
         assertEquals("7000", preferencesManager.getMethodParam("mdns", "instance_timeout", ""));
         assertEquals("800", preferencesManager.getMethodParam("mdns", "socket_timeout", ""));
         assertEquals("false", preferencesManager.getMethodParam("mdns", "send_second_query", "true"));
+        assertEquals("false", preferencesManager.getMethodParam("mdns", "probe_known_services", "true"));
+        assertEquals("false", preferencesManager.getMethodParam("mdns", "reverse_lookup", "true"));
+    }
+
+    @Test
+    public void importAdvancedSettings_acceptsRdnsParams() {
+        String json = "{\"version\":1,"
+                + "\"active_methods\":[\"RDNS\"],"
+                + "\"method_params\":{"
+                + "\"rdns\":{\"timeout\":\"800\",\"threads\":\"20\",\"retries\":\"1\",\"private_dns_only\":\"false\",\"dns_server\":\"192.168.0.225\"}"
+                + "},"
+                + "\"scan_level\":\"100\"}";
+
+        assertTrue(preferencesManager.importAdvancedSettings(json));
+        assertEquals(List.of("RDNS"), preferencesManager.getActiveMethods());
+        assertEquals("800", preferencesManager.getMethodParam("rdns", "timeout", ""));
+        assertEquals("20", preferencesManager.getMethodParam("rdns", "threads", ""));
+        assertEquals("1", preferencesManager.getMethodParam("rdns", "retries", ""));
+        assertEquals("false", preferencesManager.getMethodParam("rdns", "private_dns_only", "true"));
+        assertEquals("192.168.0.225", preferencesManager.getMethodParam("rdns", "dns_server", ""));
     }
 
     @Test
