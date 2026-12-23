@@ -166,6 +166,16 @@
             android:checkable="true"
             android:text="@string/snmp" />
 
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_method_rdns"
+            style="@style/Widget.App.MethodButton"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_columnWeight="1"
+            android:layout_margin="4dp"
+            android:checkable="true"
+            android:text="@string/rdns" />
+
     </GridLayout>
 
     <TextView

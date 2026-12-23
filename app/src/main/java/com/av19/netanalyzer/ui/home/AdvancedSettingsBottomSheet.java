@@ -76,11 +76,12 @@ public class AdvancedSettingsBottomSheet extends BottomSheetDialogFragment
         MaterialButton btnNetbios = v.findViewById(R.id.btn_method_netbios);
         MaterialButton btnWsd = v.findViewById(R.id.btn_method_wsd);
         MaterialButton btnSnmp = v.findViewById(R.id.btn_method_snmp);
+        MaterialButton btnRdns = v.findViewById(R.id.btn_method_rdns);
         ImageButton btnImport = v.findViewById(R.id.btn_import);
         ImageButton btnExport = v.findViewById(R.id.btn_export);
         groupPorts = v.findViewById(R.id.toggle_group_ports);
 
-        methodButtons = Arrays.asList(btnArp, btnTcp, btnIcmp, btnMdns, btnSsdp, btnNetbios, btnWsd, btnSnmp);
+        methodButtons = Arrays.asList(btnArp, btnTcp, btnIcmp, btnMdns, btnSsdp, btnNetbios, btnWsd, btnSnmp, btnRdns);
 
         // Tooltips
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -91,6 +92,7 @@ public class AdvancedSettingsBottomSheet extends BottomSheetDialogFragment
             btnNetbios.setTooltipText(getString(R.string.adv_settings_long_press));
             btnWsd.setTooltipText(getString(R.string.adv_settings_long_press));
             btnSnmp.setTooltipText(getString(R.string.adv_settings_long_press));
+            btnRdns.setTooltipText(getString(R.string.adv_settings_long_press));
         }
 
         // AUTO listener
@@ -155,6 +157,7 @@ public class AdvancedSettingsBottomSheet extends BottomSheetDialogFragment
         btnNetbios.setOnLongClickListener(longClickListener);
         btnWsd.setOnLongClickListener(longClickListener);
         btnSnmp.setOnLongClickListener(longClickListener);
+        btnRdns.setOnLongClickListener(longClickListener);
 
         // Export / Import (solo ajustes avanzados)
         btnExport.setOnClickListener(view -> {
@@ -230,6 +233,7 @@ public class AdvancedSettingsBottomSheet extends BottomSheetDialogFragment
         if (id == R.id.btn_method_netbios) return "NETBIOS";
         if (id == R.id.btn_method_wsd) return "WSD";
         if (id == R.id.btn_method_snmp) return "SNMP";
+        if (id == R.id.btn_method_rdns) return "RDNS";
         return "AUTO";
     }
 

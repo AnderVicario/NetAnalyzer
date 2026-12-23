@@ -88,4 +88,52 @@
 
     </LinearLayout>
 
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingLeft="8dp">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:alpha="0.85"
+            android:text="@string/mdns_probe_known_services_label"
+            android:textColor="?attr/colorOnSurface" />
+
+        <androidx.appcompat.widget.SwitchCompat
+            android:id="@+id/mdns_probe_known_services"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:checked="true" />
+
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingLeft="8dp">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:alpha="0.85"
+            android:text="@string/mdns_reverse_lookup_label"
+            android:textColor="?attr/colorOnSurface" />
+
+        <androidx.appcompat.widget.SwitchCompat
+            android:id="@+id/mdns_reverse_lookup"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:checked="true" />
+
+    </LinearLayout>
+
 </LinearLayout>

@@ -130,6 +130,8 @@ public class MethodConfigDialogFragment extends DialogFragment {
                 return LayoutInflater.from(context).inflate(R.layout.dialog_netbios_config, null);
             case "MDNS":
                 return LayoutInflater.from(context).inflate(R.layout.dialog_mdns_config, null);
+            case "RDNS":
+                return LayoutInflater.from(context).inflate(R.layout.dialog_rdns_config, null);
             default:
                 return null;
         }
@@ -207,6 +209,23 @@ public class MethodConfigDialogFragment extends DialogFragment {
                 ((EditText) view.findViewById(R.id.mdns_socket_timeout)).setText(pm.getMethodParam("mdns", "socket_timeout", mdnsDefaultSock));
                 ((SwitchCompat) view.findViewById(R.id.mdns_send_second_query)).setChecked(
                         Boolean.parseBoolean(pm.getMethodParam("mdns", "send_second_query", "true")));
+                ((SwitchCompat) view.findViewById(R.id.mdns_probe_known_services)).setChecked(
+                        Boolean.parseBoolean(pm.getMethodParam("mdns", "probe_known_services", "true")));
+                ((SwitchCompat) view.findViewById(R.id.mdns_reverse_lookup)).setChecked(
+                        Boolean.parseBoolean(pm.getMethodParam("mdns", "reverse_lookup", "true")));
+                break;
+            case "RDNS":
+                Resources resRdns = requireContext().getResources();
+                String rdnsDefaultTimeout = String.valueOf(resRdns.getInteger(R.integer.rdns_timeout_default));
+                String rdnsDefaultThreads = String.valueOf(resRdns.getInteger(R.integer.rdns_threads_default));
+                String rdnsDefaultRetries = String.valueOf(resRdns.getInteger(R.integer.rdns_retries_default));
+
+                ((EditText) view.findViewById(R.id.rdns_timeout)).setText(pm.getMethodParam("rdns", "timeout", rdnsDefaultTimeout));
+                ((EditText) view.findViewById(R.id.rdns_threads)).setText(pm.getMethodParam("rdns", "threads", rdnsDefaultThreads));
+                ((EditText) view.findViewById(R.id.rdns_retries)).setText(pm.getMethodParam("rdns", "retries", rdnsDefaultRetries));
+                ((EditText) view.findViewById(R.id.rdns_dns_server)).setText(pm.getMethodParam("rdns", "dns_server", ""));
+                ((SwitchCompat) view.findViewById(R.id.rdns_private_dns_only)).setChecked(
+                        Boolean.parseBoolean(pm.getMethodParam("rdns", "private_dns_only", "true")));
                 break;
         }
     }
@@ -281,6 +300,18 @@ public class MethodConfigDialogFragment extends DialogFragment {
                 pm.setMethodParam("mdns", "socket_timeout", ((EditText) view.findViewById(R.id.mdns_socket_timeout)).getText().toString());
                 SwitchCompat secondQuerySwitch = view.findViewById(R.id.mdns_send_second_query);
                 pm.setMethodParam("mdns", "send_second_query", String.valueOf(secondQuerySwitch.isChecked()));
+                SwitchCompat probeKnownSwitch = view.findViewById(R.id.mdns_probe_known_services);
+                pm.setMethodParam("mdns", "probe_known_services", String.valueOf(probeKnownSwitch.isChecked()));
+                SwitchCompat reverseLookupSwitch = view.findViewById(R.id.mdns_reverse_lookup);
+                pm.setMethodParam("mdns", "reverse_lookup", String.valueOf(reverseLookupSwitch.isChecked()));
+                break;
+            case "RDNS":
+                pm.setMethodParam("rdns", "timeout", ((EditText) view.findViewById(R.id.rdns_timeout)).getText().toString());
+                pm.setMethodParam("rdns", "threads", ((EditText) view.findViewById(R.id.rdns_threads)).getText().toString());
+                pm.setMethodParam("rdns", "retries", ((EditText) view.findViewById(R.id.rdns_retries)).getText().toString());
+                pm.setMethodParam("rdns", "dns_server", ((EditText) view.findViewById(R.id.rdns_dns_server)).getText().toString().trim());
+                SwitchCompat privateDnsSwitch = view.findViewById(R.id.rdns_private_dns_only);
+                pm.setMethodParam("rdns", "private_dns_only", String.valueOf(privateDnsSwitch.isChecked()));
                 break;
         }
     }
