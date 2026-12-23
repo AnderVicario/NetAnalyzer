@@ -172,6 +172,50 @@ public class FingerprintManagerTest {
         assertEquals("Linux / Android / macOS / iOS", device.getOs().getValue());
     }
 
+    // ==================== LAA randomized MAC & lockdownd ====================
+    @Test
+    public void isLocallyAdministeredMac_detectsLaaAndRejectsFactoryOrMulticast() {
+        assertTrue(FingerprintManager.isLocallyAdministeredMac("DA:A1:19:4F:8C:12"));
+        assertTrue(FingerprintManager.isLocallyAdministeredMac("02:42:AC:10:00:05"));
+        assertTrue(FingerprintManager.isLocallyAdministeredMac("66-11-22-33-44-55"));
+        assertTrue(FingerprintManager.isLocallyAdministeredMac("AE0011223344"));
+
+        assertFalse(FingerprintManager.isLocallyAdministeredMac("00:06:78:A9:D2:02")); // Denon factory UAA
+        assertFalse(FingerprintManager.isLocallyAdministeredMac("00:13:02:74:9F:26")); // ALi factory UAA
+        assertFalse(FingerprintManager.isLocallyAdministeredMac("01:00:5E:00:00:FB")); // Multicast
+        assertFalse(FingerprintManager.isLocallyAdministeredMac("03:00:00:00:00:01")); // Multicast + LAA
+        assertFalse(FingerprintManager.isLocallyAdministeredMac("00:00:00:00:00:00"));
+        assertFalse(FingerprintManager.isLocallyAdministeredMac("FF:FF:FF:FF:FF:FF"));
+        assertFalse(FingerprintManager.isLocallyAdministeredMac(null));
+        assertFalse(FingerprintManager.isLocallyAdministeredMac("invalid"));
+    }
+
+    @Test
+    public void enrichDevice_laaMacOnSilentHost_tagsPrivateMacAndLikelyMobile() {
+        NetworkInfo network = createNetworkInfo("192.168.1.10", "192.168.1.1", List.of("192.168.1.1"));
+        DeviceInfo device = new DeviceInfo("192.168.1.50", "DA:A1:19:4F:8C:12", null, new ArrayList<>());
+        device.setTtl(64);
+
+        manager.enrichDevice(device, network);
+
+        assertEquals("Private / Randomized (LAA)", device.getExtraDetails().get("mac_type"));
+        assertEquals("Likely Mobile / Private MAC", device.getExtraDetails().get("device_type"));
+    }
+
+    @Test
+    public void enrichDevice_lockdowndPort62078_identifiesAppleIos() {
+        NetworkInfo network = createNetworkInfo("192.168.1.10", "192.168.1.1", List.of("192.168.1.1"));
+        DeviceInfo device = new DeviceInfo("192.168.1.55", null, null, List.of(62078));
+
+        manager.enrichDevice(device, network);
+
+        assertEquals("Apple", device.getVendor());
+        assertEquals(0, device.getVendorPriority());
+        assertEquals("iOS / iPadOS", device.getOs().getValue());
+        assertEquals(0, device.getOs().getPriority());
+        assertEquals("iPhone / iPad (lockdownd)", device.getExtraDetails().get("device_type"));
+    }
+
     // ==================== Helper ====================
     private NetworkInfo createNetworkInfo(String myIp, String gateway, List<String> dns) {
         // Constructor: ip, netmask, prefix, networkAddress, gateway, dns, connectionType,
