@@ -639,7 +639,7 @@ public class SNMPDiscovery implements DiscoveryMethod {
             vendor = inferVendorFromDescr(sysDescr);
         }
         if (isNotEmpty(vendor)) {
-            device.setVendor(vendor);
+            device.setVendor(vendor, 1);
         }
 
         String os = inferOsFromDescr(sysDescr);

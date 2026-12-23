@@ -15,6 +15,7 @@ import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -107,5 +108,14 @@ public class NetworkScannerTest {
         assertEquals(0, progressCalls.get());
         assertEquals(0, deviceFoundCalls.get());
         assertEquals(0, portProgressCalls.get());
+    }
+
+    @Test
+    public void mergePorts_combinesDiscoveryAndScannedPortsSortedAndDeduplicated() {
+        List<Integer> discovered = Arrays.asList(1256, 8080, 60006);
+        List<Integer> scanned = Arrays.asList(23, 80, 443, 8080);
+
+        List<Integer> merged = NetworkScanner.mergePorts(discovered, scanned);
+        assertEquals(Arrays.asList(23, 80, 443, 1256, 8080, 60006), merged);
     }
 }

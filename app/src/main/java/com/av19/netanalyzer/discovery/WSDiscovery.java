@@ -455,8 +455,8 @@ public class WSDiscovery implements DiscoveryMethod {
         }
 
         String manufacturerVal = extractScopeValue(scope, lower, "/manufacturer/");
-        if (isNotEmpty(manufacturerVal) && !isNotEmpty(device.getVendor())) {
-            device.setVendor(manufacturerVal);
+        if (isNotEmpty(manufacturerVal) && (!isNotEmpty(device.getVendor()) || device.getVendorPriority() < 1)) {
+            device.setVendor(manufacturerVal, 1);
             return;
         }
 

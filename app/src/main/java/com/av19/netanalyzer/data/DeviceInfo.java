@@ -12,6 +12,7 @@ public class DeviceInfo {
     private Boolean isDNS;
     private String mac;
     private String vendor;
+    private int vendorPriority = 0;
     private PriorityValue os;
     private List<Integer> openPorts;
     private Integer ttl;
@@ -83,8 +84,17 @@ public class DeviceInfo {
         return vendor;
     }
 
+    public int getVendorPriority() {
+        return vendorPriority;
+    }
+
     public void setVendor(String vendor) {
         this.vendor = vendor;
+    }
+
+    public void setVendor(String vendor, int priority) {
+        this.vendor = vendor;
+        this.vendorPriority = priority;
     }
 
     public PriorityValue getOs() {

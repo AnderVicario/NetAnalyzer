@@ -102,8 +102,7 @@ Los campos `hostname`, `os` y `model` usan `DeviceInfo.PriorityValue(int priorit
 - `mac`: se establece solo si la existente está vacía.
 - `vendor`: se establece si está vacío (ten cuidado: actualmente `ListDeviceInfo.merge` sobrescribe `vendor` si llega una `mac` nueva aunque `newDevice.getVendor()` sea `null`).
 - `ttl`: se conserva el valor **menor**.
-- `openPorts`: unión ordenada sin duplicados.
-  - **Importante:** en `NetworkScanner.scanPorts(...)` actualmente se hace `device.setOpenPorts(openPorts)` sobrescribiendo los puertos descubiertos previamente por métodos como `WSDiscovery` o `SSDPDiscovery`. Tenlo en cuenta si tu método aporta puertos fuera del `top100`/`500`/`1000`.
+- `openPorts`: unión ordenada sin duplicados (tanto en `ListDeviceInfo.merge(...)` como en `NetworkScanner.scanPorts(...)`, que complementa los puertos descubiertos por SSDP/WSD/mDNS con los del escaneo TCP).
 - `isCurrent`, `isGateway`, `isDNS`: OR lógico (`true` prevalece). Los asigna `FingerprintManager.enrichDevice(...)`.
 - `extraDetails`: fusión por clave en un `HashMap<String, String>` (sobrescribe si coincide la clave). Usa prefijos claros para las claves específicas del protocolo (ej. `WSD_TYPES`, `WSD_SCOPES`, `WSD_XADDRS`, `WSD_ENDPOINT`, `device_type`).
 

@@ -36,9 +36,11 @@ public class ListDeviceInfo {
         // MAC
         if (isEmpty(existing.getMac()) && !isEmpty(newDevice.getMac())) {
             existing.setMac(newDevice.getMac());
-            existing.setVendor(newDevice.getVendor()); // vendor asociado a la MAC
-        } else if (isEmpty(existing.getVendor()) && !isEmpty(newDevice.getVendor())) {
-            existing.setVendor(newDevice.getVendor());
+        }
+        // Vendor (por prioridad: verdad objetiva SSDP/SNMP/WSD > inferencia mDNS)
+        if (!isEmpty(newDevice.getVendor())
+                && (isEmpty(existing.getVendor()) || newDevice.getVendorPriority() > existing.getVendorPriority())) {
+            existing.setVendor(newDevice.getVendor(), newDevice.getVendorPriority());
         }
         // OS
         if (newDevice.getOs() != null && (existing.getOs() == null || newDevice.getOs().getPriority() > existing.getOs().getPriority())) {

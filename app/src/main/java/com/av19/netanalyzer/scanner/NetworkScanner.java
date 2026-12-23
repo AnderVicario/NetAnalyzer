@@ -11,6 +11,8 @@ import com.av19.netanalyzer.utils.ProgressCallback;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -133,7 +135,7 @@ public class NetworkScanner {
                 }
                 try {
                     List<Integer> openPorts = portScanner.scan(device.getIp(), token);
-                    device.setOpenPorts(openPorts);
+                    device.setOpenPorts(mergePorts(device.getOpenPorts(), openPorts));
                 } catch (Exception e) {
                     Log.e(TAG, "Error scanning ports for " + device.getIp(), e);
                 } finally {
@@ -158,6 +160,21 @@ public class NetworkScanner {
             Thread.currentThread().interrupt();
             callback.onCancelled();
         }
+    }
+
+    static List<Integer> mergePorts(List<Integer> existingPorts, List<Integer> scannedPorts) {
+        Set<Integer> merged = new TreeSet<>();
+        if (existingPorts != null) {
+            for (Integer p : existingPorts) {
+                if (p != null && p > 0 && p <= 65535) merged.add(p);
+            }
+        }
+        if (scannedPorts != null) {
+            for (Integer p : scannedPorts) {
+                if (p != null && p > 0 && p <= 65535) merged.add(p);
+            }
+        }
+        return new ArrayList<>(merged);
     }
 
     public interface Callback {

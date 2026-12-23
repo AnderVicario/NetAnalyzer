@@ -8,6 +8,7 @@ import static org.junit.Assert.assertTrue;
 import org.junit.Before;
 import org.junit.Test;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -105,6 +106,42 @@ public class ListDeviceInfoTest {
         DeviceInfo result = listDeviceInfo.getDevices().get(0);
         assertEquals("VendorY", result.getVendor());
         assertNull(result.getMac());
+    }
+
+    @Test
+    public void merge_macWithNullVendor_preservesExistingVendor() {
+        DeviceInfo existing = createDevice("192.168.0.225", null, null, null, "Synology", null, null, null, null);
+        DeviceInfo newDevice = createDevice("192.168.0.225", null, null, "02:42:AC:10:00:05", null, null, null, null, null);
+
+        listDeviceInfo.addOrUpdate(existing);
+        listDeviceInfo.addOrUpdate(newDevice);
+
+        DeviceInfo result = listDeviceInfo.getDevices().get(0);
+        assertEquals("02:42:AC:10:00:05", result.getMac());
+        assertEquals("Synology", result.getVendor());
+    }
+
+    @Test
+    public void merge_vendor_higherPriorityOverridesLowerPriority() {
+        DeviceInfo mdnsInferred = new DeviceInfo("192.168.0.15", null, null, new ArrayList<>());
+        mdnsInferred.setVendor("Apple", 0);
+
+        DeviceInfo ssdpObjective = new DeviceInfo("192.168.0.15", null, null, new ArrayList<>());
+        ssdpObjective.setVendor("Denon", 1);
+
+        listDeviceInfo.addOrUpdate(mdnsInferred);
+        listDeviceInfo.addOrUpdate(ssdpObjective);
+
+        DeviceInfo afterSsdp = listDeviceInfo.getDevices().get(0);
+        assertEquals("Denon", afterSsdp.getVendor());
+        assertEquals(1, afterSsdp.getVendorPriority());
+
+        // Lower priority vendor arriving later must not overwrite higher priority
+        DeviceInfo lateMdns = new DeviceInfo("192.168.0.15", null, null, new ArrayList<>());
+        lateMdns.setVendor("Apple", 0);
+        listDeviceInfo.addOrUpdate(lateMdns);
+
+        assertEquals("Denon", listDeviceInfo.getDevices().get(0).getVendor());
     }
 
     // ==================== merge – OS (prioridad) ====================
