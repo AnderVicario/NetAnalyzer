@@ -221,7 +221,12 @@ def check_ssdp(devices):
             try:
                 with urllib.request.urlopen(loc, timeout=2.0) as r:
                     body = r.read().decode("utf-8", errors="ignore")
-                    xml_ok = r.status == 200 and "<friendlyName>" in body
+                    xml_ok = (
+                        r.status == 200
+                        and "<friendlyName>" in body
+                        and "<manufacturer>" in body
+                        and "<modelName>" in body
+                    )
             except Exception:
                 xml_ok = False
         passed = len(resps) > 0 and xml_ok
@@ -238,38 +243,73 @@ def build_mdns_ptr_query(name):
     return header + qname + struct.pack("!HH", 12, 1)
 
 
-def check_mdns(devices):
-    print("\n=== 6. mDNS Verification (multicast PTR _services._dns-sd._udp.local + nmap) ===")
-    targets = [d for d in devices if "MDNS" in d["protocols"]]
-    found_ips = set()
-
+def send_mdns_query_collect(query_bytes, wait_sec=2.0):
+    responses = {}
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    sock.settimeout(0.5)
+    sock.settimeout(0.4)
     try:
-        query = build_mdns_ptr_query("_services._dns-sd._udp.local")
-        sock.sendto(query, (MDNS_GROUP, MDNS_PORT))
-        deadline = time.time() + 3.0
+        sock.sendto(query_bytes, (MDNS_GROUP, MDNS_PORT))
+        deadline = time.time() + wait_sec
         while time.time() < deadline:
             try:
-                _, addr = sock.recvfrom(4096)
-                found_ips.add(addr[0])
+                data, addr = sock.recvfrom(4096)
+                responses.setdefault(addr[0], []).append(data)
             except socket.timeout:
                 pass
     finally:
         sock.close()
+    return responses
+
+
+def check_mdns(devices):
+    print("\n=== 6. mDNS Verification (DNS-SD + companion-link + reverse PTR) ===")
+    targets = [d for d in devices if "MDNS" in d["protocols"]]
+    generic_resps = send_mdns_query_collect(build_mdns_ptr_query("_services._dns-sd._udp.local"), wait_sec=3.0)
+    found_ips = set(generic_resps.keys())
 
     ok = True
     for d in targets:
         ip = d["ip"]
+        mode = d.get("mdns_mode", "avahi")
         in_mcast = ip in found_ips
-        _, nmap_out = run_cmd(["nmap", "-sU", "-Pn", "-p", "5353", "--script", "dns-service-discovery", ip])
-        nmap_ok = any(svc in nmap_out for svc in d["mdns_services"])
-        passed = in_mcast or nmap_ok
-        status = "PASS" if passed else "FAIL"
-        if not passed:
-            ok = False
-        print(f"  [{status}] {d['name']:16s} ({ip}) multicast_reply={in_mcast} nmap_dns_sd={nmap_ok}")
+
+        if mode == "companion":
+            direct_resps = send_mdns_query_collect(build_mdns_ptr_query("_companion-link._tcp.local"), wait_sec=2.0)
+            payloads = direct_resps.get(ip, [])
+            has_model = any(b"iPhone16,1" in p for p in payloads)
+            hidden_from_generic = not in_mcast
+            passed = hidden_from_generic and has_model
+            status = "PASS" if passed else "FAIL"
+            if not passed:
+                ok = False
+            print(
+                f"  [{status}] {d['name']:16s} ({ip}) "
+                f"mode=companion hidden_from_services={hidden_from_generic} companion_model_ok={has_model}"
+            )
+        elif mode == "reverse_only":
+            rev_name = ".".join(reversed(ip.split("."))) + ".in-addr.arpa"
+            rev_resps = send_mdns_query_collect(build_mdns_ptr_query(rev_name), wait_sec=2.0)
+            payloads = rev_resps.get(ip, [])
+            has_host = any(b"iPad-de-Lab" in p for p in payloads)
+            hidden_from_generic = not in_mcast
+            passed = hidden_from_generic and has_host
+            status = "PASS" if passed else "FAIL"
+            if not passed:
+                ok = False
+            print(
+                f"  [{status}] {d['name']:16s} ({ip}) "
+                f"mode=reverse_only hidden_from_services={hidden_from_generic} ptr_host_ok={has_host}"
+            )
+        else:
+            _, nmap_out = run_cmd(["nmap", "-sU", "-Pn", "-p", "5353", "--script", "dns-service-discovery", ip])
+            nmap_lower = nmap_out.lower()
+            nmap_ok = any(svc.lower() in nmap_lower for svc in d["mdns_services"])
+            passed = in_mcast or nmap_ok
+            status = "PASS" if passed else "FAIL"
+            if not passed:
+                ok = False
+            print(f"  [{status}] {d['name']:16s} ({ip}) mode=avahi multicast_reply={in_mcast} nmap_dns_sd={nmap_ok}")
     return ok
 
 
@@ -500,6 +540,56 @@ def check_snmp(devices):
     return ok
 
 
+def send_rdns_ptr_query(dns_server, target_ip, timeout=1.5):
+    rev_name = ".".join(reversed(target_ip.split("."))) + ".in-addr.arpa"
+    tx_id = uuid.uuid4().int & 0xFFFF
+    header = struct.pack("!HHHHHH", tx_id, 0x0100, 1, 0, 0, 0)
+    qname = b"".join(bytes([len(p)]) + p.encode("utf-8") for p in rev_name.split(".")) + b"\x00"
+    pkt = header + qname + struct.pack("!HH", 12, 1)
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
+    sock.settimeout(timeout)
+    try:
+        sock.sendto(pkt, (dns_server, 53))
+        data, _ = sock.recvfrom(1024)
+        if len(data) < 12:
+            return None, None
+        resp_tx, flags = struct.unpack("!HH", data[:4])
+        if resp_tx != tx_id:
+            return None, None
+        rcode = flags & 0x0F
+        return rcode, data
+    except OSError:
+        return None, None
+    finally:
+        sock.close()
+
+
+def check_rdns(devices):
+    print("\n=== 8. Reverse DNS (PTR UDP 53) Verification ===")
+    dns_server = "192.168.0.225"
+    expected_map = {
+        "192.168.0.221": b"workstation-01",
+        "192.168.0.228": b"Galaxy-S24-Lab",
+        "192.168.0.230": b"iPhone-de-Lab",
+        "192.168.0.231": b"iPad-de-Lab",
+    }
+    ok = True
+    for ip, exp in expected_map.items():
+        rcode, raw = send_rdns_ptr_query(dns_server, ip)
+        passed = rcode == 0 and raw is not None and exp in raw
+        if not passed:
+            ok = False
+        print(f"  [{'PASS' if passed else 'FAIL'}] PTR {ip:15s} rcode={rcode} match={passed}")
+
+    # Negative control: stealth-web must return NXDOMAIN (rcode=3)
+    neg_rcode, _ = send_rdns_ptr_query(dns_server, "192.168.0.227")
+    neg_ok = neg_rcode == 3
+    if not neg_ok:
+        ok = False
+    print(f"  [{'PASS' if neg_ok else 'FAIL'}] PTR 192.168.0.227   (negative control) rcode={neg_rcode} expected=3")
+    return ok
+
+
 def main():
     with open("/app/ground_truth.json", "r", encoding="utf-8") as f:
         truth = json.load(f)
@@ -514,6 +604,7 @@ def main():
         ("SSDP/UPnP", check_ssdp(devices)),
         ("mDNS", check_mdns(devices)),
         ("SNMP", check_snmp(devices)),
+        ("Reverse DNS", check_rdns(devices)),
     ]
 
     print("\n=== SUMMARY ===")

@@ -13,6 +13,10 @@
       "timeout": "800",
       "threads": "30",
       "try_v1": "false"
+    },
+    "mdns": {
+      "probe_known_services": "true",
+      "reverse_lookup": "true"
     }
   },
   "scan_level": "100"

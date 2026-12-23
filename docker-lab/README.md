@@ -1,6 +1,6 @@
 # Laboratorio Docker (`macvlan`) para NetAnalyzer
 
-Entorno de simulación con 7 dispositivos "reales" en la LAN local (`192.168.0.221`–`192.168.0.227`) usando Docker `macvlan`, accesible directamente desde un móvil físico conectado al mismo Wi-Fi.
+Entorno de simulación con 10 dispositivos "reales" en la LAN local (`192.168.0.221`–`192.168.0.228`, `.230`–`.231`) usando Docker `macvlan`, accesible directamente desde un móvil físico conectado al mismo Wi-Fi.
 
 ## Dispositivos simulados
 
@@ -9,10 +9,13 @@ Entorno de simulación con 7 dispositivos "reales" en la LAN local (`192.168.0.2
 | `win-workstation` | `192.168.0.221` | `02:42:AC:10:00:01` | 128 | Sí | 445, 3389, 5357 | ICMP, TCP, NetBIOS (`WORKSTATION-01`), WSD (`pub:Computer`) |
 | `onvif-camera` | `192.168.0.222` | `02:42:AC:10:00:02` | 64 | **No** | 80, 554, 8080 | TCP, WSD ONVIF (`NetworkVideoTransmitter`, solo si `include_onvif=true`) |
 | `wsd-printer` | `192.168.0.223` | `02:42:AC:10:00:03` | 64 | Sí | 80, 443, 631, 9100 | ICMP, TCP, WSD (`PrintDeviceType`), mDNS (`_ipp._tcp`, `_http._tcp`) |
-| `smart-tv` | `192.168.0.224` | `02:42:AC:10:00:04` | 64 | Sí | 8008, 8443 | ICMP, SSDP (`MediaRenderer:1`, `dial:1`), mDNS (`_googlecast._tcp`) |
-| `linux-nas` | `192.168.0.225` | `02:42:AC:10:00:05` | 64 | Sí | 22, 80, 443, 445, 5000 | ICMP, TCP, mDNS (`_smb`, `_ssh`, `_http`), SSDP (`ContentDirectory:1`), NetBIOS (`SYNOLOGY-NAS`), SNMPv1 (`labprivate`) |
+| `smart-tv` | `192.168.0.224` | `02:42:AC:10:00:04` | 64 | Sí | 8008, 8443 | ICMP, SSDP (`MediaRenderer:1`, `dial:1`, XML Sony `BRAVIA-XR-55`), mDNS (`_googlecast._tcp`) |
+| `linux-nas` | `192.168.0.225` | `02:42:AC:10:00:05` | 64 | Sí | 22, 80, 443, 445, 5000 | ICMP, TCP, mDNS (`_smb`, `_ssh`, `_http`), SSDP (`ContentDirectory:1`), NetBIOS (`SYNOLOGY-NAS`), SNMPv1 (`labprivate`), Reverse DNS (`PTR` UDP 53) |
 | `cisco-switch` | `192.168.0.226` | `02:42:AC:10:00:06` | **255** | Sí | 22, 80, 443 | ICMP (TTL=255), TCP, SNMPv2c/v1 (`public`) |
 | `stealth-web` | `192.168.0.227` | `02:42:AC:10:00:07` | 64 | **No** | 80, 443 | **Solo TCP** (control) |
+| `android-phone` | `192.168.0.228` | `02:42:AC:10:00:08` | 64 | Sí | — | ICMP, mDNS Quick Share (`_FC9F5ED42C8A._tcp`, nombre opaco `I1hDTUz8n14AAA` + TXT `n`) |
+| `apple-iphone` | `192.168.0.230` | `02:42:AC:10:00:09` | 64 | **No** | — | mDNS `_companion-link._tcp` (ignora `_services._dns-sd._udp.local`, TXT `rpMd=iPhone16,1`) |
+| `silent-ipad` | `192.168.0.231` | `02:42:AC:10:00:0A` | 64 | **No** | — | mDNS **solo Reverse `PTR`** (`.in-addr.arpa` -> `iPad-de-Lab.local`) |
 
 ## Uso
 
@@ -27,7 +30,7 @@ docker compose -f docker-lab/docker-compose.yml up -d --build
 ```
 
 ### 2. Verificar detectabilidad con `nmap` (desde dentro de `macvlan`)
-En Linux, el host no puede comunicarse directamente con sus propios contenedores `macvlan`. Para verificar los 7 dispositivos con `nmap` y sondas reales:
+En Linux, el host no puede comunicarse directamente con sus propios contenedores `macvlan`. Para verificar los 10 dispositivos con `nmap` y sondas reales:
 ```bash
 docker compose -f docker-lab/docker-compose.yml --profile verify run --rm lab-verifier
 ```
@@ -45,7 +48,7 @@ docker compose -f docker-lab/docker-compose.yml --profile verify run --rm lab-ve
    ```
 
 ### 4. Benchmark automático completo (1 comando)
-Incluye tests unitarios JVM, arranque del laboratorio Docker, verificación `nmap`, ejecución de los **9 perfiles de configuración avanzada** reales en el móvil (`LabBenchmarkInstrumentedTest`), tabla Markdown de resultados y limpieza automática:
+Incluye tests unitarios JVM, arranque del laboratorio Docker, verificación `nmap`, ejecución de los **13 perfiles de configuración avanzada** reales en el móvil (`LabBenchmarkInstrumentedTest`), tabla Markdown de resultados y limpieza automática:
 
 ```bash
 ./gradlew labBenchmark
@@ -66,15 +69,19 @@ Los reportes se generan en `docker-lab/reports/latest_report.md`, `latest_report
 
 ### 5. Perfiles incluidos (`docker-lab/profiles/`)
 Todos los archivos JSON son **100 % compatibles** con el botón **Importar** de la configuración avanzada de la app:
-- `all_1000.json` — todos los métodos + top 1000 puertos (espera 7/7, puertos y metadatos)
-- `auto.json` — modo `AUTO` (espera 6/7; `stealth-web` excluido)
-- `wsd_onvif_on.json` — solo `WSD` con ONVIF activo (espera 3/7 incl. `onvif-camera`)
-- `wsd_onvif_off.json` — solo `WSD` con ONVIF desactivado (espera 2/7; `onvif-camera` **no** debe aparecer)
-- `icmp_only.json` — solo `ICMP` (espera 5/7 con TTL exactos)
-- `tcp_only.json` — solo `TCP` en puerto 80 (espera 5/7 incl. `stealth-web`)
-- `multicast_only.json` — `MDNS`, `SSDP`, `WSD` (espera 5/7)
-- `snmp_only.json` — solo `SNMP` v2c con comunidad `public` (espera 1/7: `cisco-switch`; excluye `linux-nas` v1/`labprivate`)
-- `snmp_v1_private.json` — solo `SNMP` con comunidades `public,labprivate` y `try_v1=true` (espera 2/7: `cisco-switch` v2c y `linux-nas` v1)
+- `all_1000.json` — todos los métodos + top 1000 puertos (espera 10/10, puertos y metadatos)
+- `auto.json` — modo `AUTO` (espera 9/10; `stealth-web` excluido)
+- `wsd_onvif_on.json` — solo `WSD` con ONVIF activo (espera 3/10 incl. `onvif-camera`)
+- `wsd_onvif_off.json` — solo `WSD` con ONVIF desactivado (espera 2/10; `onvif-camera` **no** debe aparecer)
+- `icmp_only.json` — solo `ICMP` (espera 6/10 incl. `android-phone` con TTL exactos)
+- `tcp_only.json` — solo `TCP` en puerto 80 (espera 5/10 incl. `stealth-web`)
+- `multicast_only.json` — `MDNS`, `SSDP`, `WSD` (espera 8/10)
+- `snmp_only.json` — solo `SNMP` v2c con comunidad `public` (espera 1/10: `cisco-switch`; excluye `linux-nas` v1/`labprivate`)
+- `snmp_v1_private.json` — solo `SNMP` con comunidades `public,labprivate` y `try_v1=true` (espera 2/10: `cisco-switch` v2c y `linux-nas` v1)
+- `ssdp_only.json` — solo `SSDP` verificando el parser determinista offline de XML (`smart-tv` y `linux-nas`)
+- `mdns_full.json` — solo `MDNS` con `probe_known_services=true` y `reverse_lookup=true` (espera 6/10 incl. `android-phone`, `apple-iphone` y `silent-ipad`)
+- `mdns_basic.json` — solo `MDNS` con ambos flags en `false` (control: espera 4/10 incl. `android-phone`; excluye `apple-iphone` y `silent-ipad`)
+- `rdns_only.json` — solo `RDNS` contra el responder UDP 53 de `linux-nas` (espera 4/10: `.221`, `.228`, `.230`, `.231`; `stealth-web` devuelve `NXDOMAIN`)
 
 Las aserciones de cada perfil viven por separado en `docker-lab/profiles/expectations.json`.
 

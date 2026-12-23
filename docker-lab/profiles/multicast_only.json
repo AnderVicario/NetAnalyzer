@@ -7,6 +7,10 @@
       "socket_timeout": "1000",
       "probe_delay": "50",
       "include_onvif": "true"
+    },
+    "mdns": {
+      "probe_known_services": "true",
+      "reverse_lookup": "true"
     }
   },
   "scan_level": "100"

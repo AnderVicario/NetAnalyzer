@@ -106,6 +106,8 @@ services:
       SNMP_SYS_CONTACT: "admin@lab.local"
       SNMP_SYS_LOCATION: "Server Closet"
       MDNS_SERVICES: "Synology SMB|_smb._tcp|445|md=Synology DS920+;Synology SSH|_ssh._tcp|22|md=Synology DS920+;Synology DSM|_http._tcp|5000|md=Synology DS920+"
+      ENABLE_DNS_PTR: "true"
+      DNS_PTR_RECORDS: "192.168.0.221=workstation-01.lan;192.168.0.228=Galaxy-S24-Lab.lan;192.168.0.230=iPhone-de-Lab.lan;192.168.0.231=iPad-de-Lab.lan"
     networks:
       lan_lab:
         ipv4_address: 192.168.0.225
@@ -152,6 +154,66 @@ services:
     networks:
       lan_lab:
         ipv4_address: 192.168.0.227
+
+  android-phone:
+    build: ./device
+    container_name: lab-android-phone
+    hostname: android-phone
+    restart: unless-stopped
+    mac_address: 02:42:ac:10:00:08
+    sysctls:
+      net.ipv4.ip_default_ttl: 64
+    environment:
+      DEVICE_IP: 192.168.0.228
+      DEVICE_MAC: 02:42:AC:10:00:08
+      DEVICE_HOSTNAME: android-phone
+      MDNS_SERVICES: "I1hDTUz8n14AAA|_FC9F5ED42C8A._tcp|41234|n=AgAAAAAAAAAAAAAAAAAAAAAOR2FsYXh5IFMyNCBMYWI"
+    networks:
+      lan_lab:
+        ipv4_address: 192.168.0.228
+
+  apple-iphone:
+    build: ./device
+    container_name: lab-apple-iphone
+    hostname: iphone-de-lab
+    restart: unless-stopped
+    mac_address: 02:42:ac:10:00:09
+    sysctls:
+      net.ipv4.ip_default_ttl: 64
+      net.ipv4.icmp_echo_ignore_all: 1
+    environment:
+      DEVICE_IP: 192.168.0.230
+      DEVICE_MAC: 02:42:AC:10:00:09
+      DEVICE_HOSTNAME: iphone-de-lab
+      ENABLE_MDNS_CUSTOM: "true"
+      MDNS_CUSTOM_MODE: "companion"
+      MDNS_TARGET_HOST: "iPhone-de-Lab"
+      MDNS_COMPANION_INSTANCE: "0242AC100009@iPhone de Lab"
+      MDNS_COMPANION_MODEL: "iPhone16,1"
+      MDNS_COMPANION_OSVERS: "17.4"
+    networks:
+      lan_lab:
+        ipv4_address: 192.168.0.230
+
+  silent-ipad:
+    build: ./device
+    container_name: lab-silent-ipad
+    hostname: ipad-de-lab
+    restart: unless-stopped
+    mac_address: 02:42:ac:10:00:0a
+    sysctls:
+      net.ipv4.ip_default_ttl: 64
+      net.ipv4.icmp_echo_ignore_all: 1
+    environment:
+      DEVICE_IP: 192.168.0.231
+      DEVICE_MAC: 02:42:AC:10:00:0A
+      DEVICE_HOSTNAME: ipad-de-lab
+      ENABLE_MDNS_CUSTOM: "true"
+      MDNS_CUSTOM_MODE: "reverse_only"
+      MDNS_TARGET_HOST: "iPad-de-Lab"
+    networks:
+      lan_lab:
+        ipv4_address: 192.168.0.231
 
   lab-verifier:
     build: ./verifier

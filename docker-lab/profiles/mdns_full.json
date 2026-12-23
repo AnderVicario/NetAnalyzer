@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "active_methods": ["MDNS"],
+  "method_params": {
+    "mdns": {
+      "service_type_timeout": "5000",
+      "instance_timeout": "5000",
+      "socket_timeout": "500",
+      "send_second_query": "true",
+      "probe_known_services": "true",
+      "reverse_lookup": "true"
+    }
+  },
+  "scan_level": "100"
+}

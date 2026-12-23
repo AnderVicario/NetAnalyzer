@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "active_methods": ["RDNS"],
+  "method_params": {
+    "rdns": {
+      "timeout": "600",
+      "threads": "30",
+      "retries": "0",
+      "private_dns_only": "true",
+      "dns_server": "192.168.0.225"
+    }
+  },
+  "scan_level": "100"
+}

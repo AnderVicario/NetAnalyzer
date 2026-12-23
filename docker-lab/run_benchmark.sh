@@ -67,6 +67,8 @@ adb shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1 || true
 adb shell pm grant "$APP_PACKAGE" android.permission.ACCESS_FINE_LOCATION >/dev/null 2>&1 || true
 adb shell pm grant "$APP_PACKAGE" android.permission.ACCESS_COARSE_LOCATION >/dev/null 2>&1 || true
 adb shell pm grant "$APP_PACKAGE" android.permission.POST_NOTIFICATIONS >/dev/null 2>&1 || true
+adb shell pm grant "$APP_PACKAGE" android.permission.NEARBY_WIFI_DEVICES >/dev/null 2>&1 || true
+adb shell pm grant "$APP_PACKAGE" android.permission.ACCESS_LOCAL_NETWORK >/dev/null 2>&1 || true
 
 if [[ "$SKIP_UNIT_TESTS" == false ]]; then
   echo "==> Step 1/5: Running JVM unit tests..."
@@ -86,11 +88,11 @@ cleanup() {
 trap cleanup EXIT
 
 echo "==> Step 2/5: Starting Docker macvlan lab..."
-docker compose -f "$COMPOSE_FILE" up -d
+docker compose -f "$COMPOSE_FILE" up -d --build
 
 if [[ "$SKIP_NMAP" == false ]]; then
   echo "==> Step 3/5: Verifying lab devices with nmap..."
-  docker compose -f "$COMPOSE_FILE" --profile verify run --rm lab-verifier
+  docker compose -f "$COMPOSE_FILE" --profile verify run --rm --build lab-verifier
 else
   echo "==> Step 3/5: Skipping nmap verification."
 fi

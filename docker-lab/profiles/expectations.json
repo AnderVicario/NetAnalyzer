@@ -10,7 +10,10 @@
         "192.168.0.224",
         "192.168.0.225",
         "192.168.0.226",
-        "192.168.0.227"
+        "192.168.0.227",
+        "192.168.0.228",
+        "192.168.0.230",
+        "192.168.0.231"
       ],
       "must_not_find": [],
       "check_ports": true,
@@ -27,7 +30,10 @@
         "192.168.0.223",
         "192.168.0.224",
         "192.168.0.225",
-        "192.168.0.226"
+        "192.168.0.226",
+        "192.168.0.228",
+        "192.168.0.230",
+        "192.168.0.231"
       ],
       "must_not_find": [
         "192.168.0.227"
@@ -49,7 +55,10 @@
         "192.168.0.224",
         "192.168.0.225",
         "192.168.0.226",
-        "192.168.0.227"
+        "192.168.0.227",
+        "192.168.0.228",
+        "192.168.0.230",
+        "192.168.0.231"
       ],
       "check_ports": false,
       "check_metadata": false,
@@ -83,7 +92,10 @@
         "192.168.0.224",
         "192.168.0.225",
         "192.168.0.226",
-        "192.168.0.227"
+        "192.168.0.227",
+        "192.168.0.228",
+        "192.168.0.230",
+        "192.168.0.231"
       ],
       "check_ports": false,
       "check_metadata": false,
@@ -106,11 +118,14 @@
         "192.168.0.223",
         "192.168.0.224",
         "192.168.0.225",
-        "192.168.0.226"
+        "192.168.0.226",
+        "192.168.0.228"
       ],
       "must_not_find": [
         "192.168.0.222",
-        "192.168.0.227"
+        "192.168.0.227",
+        "192.168.0.230",
+        "192.168.0.231"
       ],
       "check_ports": false,
       "check_metadata": false,
@@ -129,7 +144,10 @@
       ],
       "must_not_find": [
         "192.168.0.221",
-        "192.168.0.224"
+        "192.168.0.224",
+        "192.168.0.228",
+        "192.168.0.230",
+        "192.168.0.231"
       ],
       "check_ports": false,
       "check_metadata": false,
@@ -144,7 +162,10 @@
         "192.168.0.222",
         "192.168.0.223",
         "192.168.0.224",
-        "192.168.0.225"
+        "192.168.0.225",
+        "192.168.0.228",
+        "192.168.0.230",
+        "192.168.0.231"
       ],
       "must_not_find": [
         "192.168.0.226",
@@ -167,7 +188,10 @@
         "192.168.0.223",
         "192.168.0.224",
         "192.168.0.225",
-        "192.168.0.227"
+        "192.168.0.227",
+        "192.168.0.228",
+        "192.168.0.230",
+        "192.168.0.231"
       ],
       "check_ports": false,
       "check_metadata": false,
@@ -196,7 +220,10 @@
         "192.168.0.222",
         "192.168.0.223",
         "192.168.0.224",
-        "192.168.0.227"
+        "192.168.0.227",
+        "192.168.0.228",
+        "192.168.0.230",
+        "192.168.0.231"
       ],
       "check_ports": false,
       "check_metadata": false,
@@ -220,6 +247,154 @@
         }
       },
       "max_duration_sec": 90
+    },
+    {
+      "name": "ssdp_only",
+      "description": "SSDP only verifying deterministic offline UPnP XML parser",
+      "must_find": [
+        "192.168.0.224",
+        "192.168.0.225"
+      ],
+      "must_not_find": [
+        "192.168.0.221",
+        "192.168.0.222",
+        "192.168.0.223",
+        "192.168.0.226",
+        "192.168.0.227",
+        "192.168.0.228",
+        "192.168.0.230",
+        "192.168.0.231"
+      ],
+      "check_ports": false,
+      "check_metadata": false,
+      "check_ttl": false,
+      "expected_fields": {
+        "192.168.0.224": {
+          "hostname": "LivingRoom TV",
+          "os": "Linux 5.15",
+          "model": "Sony BRAVIA-XR-55",
+          "vendor": "Sony",
+          "device_type": "Media Renderer (UPnP)"
+        },
+        "192.168.0.225": {
+          "hostname": "SYNOLOGY-NAS",
+          "os": "Linux 6.1",
+          "model": "Synology DS920+",
+          "vendor": "Synology",
+          "device_type": "Media Server (UPnP)"
+        }
+      },
+      "max_duration_sec": 60
+    },
+    {
+      "name": "mdns_full",
+      "description": "mDNS with known mobile service probing and reverse PTR lookup enabled",
+      "must_find": [
+        "192.168.0.223",
+        "192.168.0.224",
+        "192.168.0.225",
+        "192.168.0.228",
+        "192.168.0.230",
+        "192.168.0.231"
+      ],
+      "must_not_find": [
+        "192.168.0.221",
+        "192.168.0.222",
+        "192.168.0.226",
+        "192.168.0.227"
+      ],
+      "check_ports": false,
+      "check_metadata": false,
+      "check_ttl": false,
+      "expected_fields": {
+        "192.168.0.228": {
+          "hostname": "Galaxy S24 Lab",
+          "os": "Android",
+          "device_type": "Phone (Quick Share)"
+        },
+        "192.168.0.230": {
+          "hostname": "iPhone de Lab",
+          "vendor": "Apple",
+          "model": "iPhone 15 Pro",
+          "os": "iOS 17.4",
+          "device_type": "iPhone (mDNS)"
+        },
+        "192.168.0.231": {
+          "hostname": "iPad-de-Lab",
+          "vendor": "Apple",
+          "os": "iPadOS",
+          "device_type": "iPad (mDNS)"
+        }
+      },
+      "max_duration_sec": 60
+    },
+    {
+      "name": "mdns_basic",
+      "description": "mDNS with known mobile probing and reverse PTR lookup disabled (control)",
+      "must_find": [
+        "192.168.0.223",
+        "192.168.0.224",
+        "192.168.0.225",
+        "192.168.0.228"
+      ],
+      "must_not_find": [
+        "192.168.0.221",
+        "192.168.0.222",
+        "192.168.0.226",
+        "192.168.0.227",
+        "192.168.0.230",
+        "192.168.0.231"
+      ],
+      "check_ports": false,
+      "check_metadata": false,
+      "check_ttl": false,
+      "expected_fields": {
+        "192.168.0.228": {
+          "hostname": "Galaxy S24 Lab",
+          "os": "Android",
+          "device_type": "Phone (Quick Share)"
+        }
+      },
+      "max_duration_sec": 60
+    },
+    {
+      "name": "rdns_only",
+      "description": "Reverse DNS (RDNS) UDP 53 PTR lookup against lab DNS responder",
+      "must_find": [
+        "192.168.0.221",
+        "192.168.0.228",
+        "192.168.0.230",
+        "192.168.0.231"
+      ],
+      "must_not_find": [
+        "192.168.0.222",
+        "192.168.0.223",
+        "192.168.0.224",
+        "192.168.0.225",
+        "192.168.0.226",
+        "192.168.0.227"
+      ],
+      "check_ports": false,
+      "check_metadata": false,
+      "check_ttl": false,
+      "expected_fields": {
+        "192.168.0.228": {
+          "hostname": "Galaxy-S24-Lab",
+          "vendor": "Samsung",
+          "os": "Android"
+        },
+        "192.168.0.230": {
+          "hostname": "iPhone-de-Lab",
+          "vendor": "Apple",
+          "os": "iOS"
+        },
+        "192.168.0.231": {
+          "hostname": "iPad-de-Lab",
+          "vendor": "Apple",
+          "os": "iPadOS"
+        }
+      },
+      "max_duration_sec": 60
     }
   ]
 }

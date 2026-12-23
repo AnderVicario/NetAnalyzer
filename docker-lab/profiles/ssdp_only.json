@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "active_methods": ["SSDP"],
+  "method_params": {
+    "ssdp": {
+      "timeout_total": "5000",
+      "socket_timeout": "1500",
+      "http_timeout": "3000",
+      "search_delay": "50"
+    }
+  },
+  "scan_level": "100"
+}

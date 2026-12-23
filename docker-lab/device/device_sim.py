@@ -14,8 +14,11 @@ import xml.etree.ElementTree as ET
 MCAST_GROUP = "239.255.255.250"
 WSD_PORT = 3702
 SSDP_PORT = 1900
+MDNS_GROUP = "224.0.0.251"
+MDNS_PORT = 5353
 NETBIOS_PORT = 137
 SNMP_PORT = 161
+DNS_PORT = 53
 
 OID_SYS_DESCR = "1.3.6.1.2.1.1.1.0"
 OID_SYS_OBJECT_ID = "1.3.6.1.2.1.1.2.0"
@@ -75,12 +78,41 @@ def build_upnp_description_xml(ip, hostname, ssdp_profile, device_uuid):
         manufacturer = "Sony"
         model_name = "BRAVIA-XR-55"
         serial = "TV-LAB-0004"
+        services_xml = (
+            '    <serviceList>\n'
+            '      <service>\n'
+            '        <serviceType>urn:schemas-upnp-org:service:AVTransport:1</serviceType>\n'
+            '        <serviceId>urn:upnp-org:serviceId:AVTransport</serviceId>\n'
+            '        <SCPDURL>/AVTransport.xml</SCPDURL>\n'
+            '        <controlURL>/AVTransport/control</controlURL>\n'
+            '        <eventSubURL>/AVTransport/event</eventSubURL>\n'
+            '      </service>\n'
+            '      <service>\n'
+            '        <serviceType>urn:schemas-upnp-org:service:RenderingControl:1</serviceType>\n'
+            '        <serviceId>urn:upnp-org:serviceId:RenderingControl</serviceId>\n'
+            '        <SCPDURL>/RenderingControl.xml</SCPDURL>\n'
+            '        <controlURL>/RenderingControl/control</controlURL>\n'
+            '        <eventSubURL>/RenderingControl/event</eventSubURL>\n'
+            '      </service>\n'
+            '    </serviceList>\n'
+        )
     else:
         device_type = "urn:schemas-upnp-org:device:MediaServer:1"
-        friendly_name = "Synology NAS"
+        friendly_name = "SYNOLOGY-NAS"
         manufacturer = "Synology"
         model_name = "DS920+"
         serial = "NAS-LAB-0005"
+        services_xml = (
+            '    <serviceList>\n'
+            '      <service>\n'
+            '        <serviceType>urn:schemas-upnp-org:service:ContentDirectory:1</serviceType>\n'
+            '        <serviceId>urn:upnp-org:serviceId:ContentDirectory</serviceId>\n'
+            '        <SCPDURL>/ContentDirectory.xml</SCPDURL>\n'
+            '        <controlURL>/ContentDirectory/control</controlURL>\n'
+            '        <eventSubURL>/ContentDirectory/event</eventSubURL>\n'
+            '      </service>\n'
+            '    </serviceList>\n'
+        )
 
     return (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
@@ -95,6 +127,7 @@ def build_upnp_description_xml(ip, hostname, ssdp_profile, device_uuid):
         f'    <serialNumber>{serial}</serialNumber>\n'
         f'    <UDN>uuid:{device_uuid}</UDN>\n'
         f'    <presentationURL>http://{ip}/</presentationURL>\n'
+        f'{services_xml}'
         '  </device>\n'
         '</root>\n'
     )
@@ -684,6 +717,209 @@ def run_snmp_responder(
             print(f"[snmp] Socket error: {e}", flush=True)
 
 
+def encode_mdns_name(name):
+    cleaned = name.strip(".")
+    out = bytearray()
+    for label in cleaned.split("."):
+        encoded = label.encode("utf-8")
+        out.append(len(encoded))
+        out.extend(encoded)
+    out.append(0)
+    return bytes(out)
+
+
+def decode_mdns_name(data, offset):
+    labels = []
+    pos = offset
+    next_pos = None
+    jumps = 0
+    while pos < len(data):
+        length = data[pos]
+        if length == 0:
+            if next_pos is None:
+                next_pos = pos + 1
+            break
+        if (length & 0xC0) == 0xC0:
+            if pos + 1 >= len(data):
+                return "", len(data)
+            ptr = ((length & 0x3F) << 8) | data[pos + 1]
+            if next_pos is None:
+                next_pos = pos + 2
+            if ptr >= len(data) or jumps >= 16:
+                break
+            jumps += 1
+            pos = ptr
+            continue
+        pos += 1
+        if pos + length > len(data):
+            return "", len(data)
+        labels.append(data[pos:pos + length].decode("utf-8", errors="ignore"))
+        pos += length
+    return ".".join(labels), (next_pos if next_pos is not None else pos)
+
+
+def parse_mdns_questions(data):
+    """Returns list of (qname_lower, qtype, qclass) or None if response/malformed."""
+    if len(data) < 12:
+        return None
+    flags, qdcount = struct.unpack("!HH", data[2:6])
+    if (flags & 0x8000) != 0:
+        return None
+    pos = 12
+    questions = []
+    for _ in range(qdcount):
+        qname, pos = decode_mdns_name(data, pos)
+        if not qname or pos + 4 > len(data):
+            break
+        qtype, qclass = struct.unpack("!HH", data[pos:pos + 4])
+        pos += 4
+        questions.append((qname.lower().rstrip("."), qtype, qclass))
+    return questions
+
+
+def build_mdns_rr(name, rtype, rclass, ttl, rdata):
+    return encode_mdns_name(name) + struct.pack("!HHIH", rtype, rclass, ttl, len(rdata)) + rdata
+
+
+def build_mdns_response(tx_id, answers):
+    header = struct.pack("!HHHHHH", tx_id, 0x8400, 0, len(answers), 0, 0)
+    return header + b"".join(answers)
+
+
+def build_companion_response(tx_id, ip, target_host, instance_name, model, osvers):
+    svc_type = "_companion-link._tcp.local"
+    full_instance = f"{instance_name}.{svc_type}"
+    host_fqdn = f"{target_host}.local"
+
+    txt_items = [f"rpMd={model}".encode("utf-8"), f"osvers={osvers}".encode("utf-8")]
+    txt_rdata = b"".join(bytes([len(item)]) + item for item in txt_items)
+    srv_rdata = struct.pack("!HHH", 0, 0, 49152) + encode_mdns_name(host_fqdn)
+    a_rdata = socket.inet_aton(ip)
+
+    answers = [
+        build_mdns_rr(svc_type, 12, 0x0001, 120, encode_mdns_name(full_instance)),
+        build_mdns_rr(full_instance, 33, 0x8001, 120, srv_rdata),
+        build_mdns_rr(full_instance, 16, 0x8001, 120, txt_rdata),
+        build_mdns_rr(host_fqdn, 1, 0x8001, 120, a_rdata),
+    ]
+    return build_mdns_response(tx_id, answers)
+
+
+def build_reverse_ptr_response(tx_id, reverse_name, target_host):
+    host_fqdn = f"{target_host}.local"
+    answers = [
+        build_mdns_rr(reverse_name, 12, 0x0001, 120, encode_mdns_name(host_fqdn)),
+    ]
+    return build_mdns_response(tx_id, answers)
+
+
+def run_custom_mdns_responder(ip, mac, mode, target_host, companion_instance, companion_model, companion_osvers):
+    rev_octets = ".".join(reversed(ip.split(".")))
+    reverse_name = f"{rev_octets}.in-addr.arpa".lower()
+    svc_type = "_companion-link._tcp.local"
+    full_instance = f"{companion_instance}.{svc_type}".lower() if companion_instance else ""
+    host_fqdn = f"{target_host}.local".lower()
+
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    sock.bind(("", MDNS_PORT))
+    mreq = struct.pack("4s4s", socket.inet_aton(MDNS_GROUP), socket.inet_aton(ip))
+    sock.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, mreq)
+    print(f"[mdns-custom] Listening on {MDNS_GROUP}:{MDNS_PORT} mode={mode} host={target_host}", flush=True)
+
+    while True:
+        try:
+            data, addr = sock.recvfrom(4096)
+            questions = parse_mdns_questions(data)
+            if not questions:
+                continue
+            tx_id = struct.unpack("!H", data[:2])[0]
+
+            reply = None
+            qu_requested = False
+            if mode == "companion":
+                matched = False
+                for qname, qtype, qclass in questions:
+                    if qname == "_services._dns-sd._udp.local":
+                        continue
+                    if qname == svc_type and qtype in (12, 255):
+                        matched = True
+                    elif full_instance and qname == full_instance and qtype in (16, 33, 255):
+                        matched = True
+                    elif qname == host_fqdn and qtype in (1, 255):
+                        matched = True
+                    if matched and (qclass & 0x8000) != 0:
+                        qu_requested = True
+                if matched:
+                    reply = build_companion_response(
+                        tx_id, ip, target_host, companion_instance, companion_model, companion_osvers
+                    )
+            elif mode == "reverse_only":
+                matched = False
+                for qname, qtype, qclass in questions:
+                    if qname == reverse_name and qtype in (12, 255):
+                        matched = True
+                        if (qclass & 0x8000) != 0:
+                            qu_requested = True
+                if matched:
+                    reply = build_reverse_ptr_response(tx_id, reverse_name, target_host)
+
+            if reply is not None:
+                sock.sendto(reply, addr)
+                if addr[1] == MDNS_PORT and not qu_requested:
+                    try:
+                        sock.sendto(reply, (MDNS_GROUP, MDNS_PORT))
+                    except OSError:
+                        pass
+                print(f"[mdns-custom] Replied ({mode}) to {addr[0]}:{addr[1]}", flush=True)
+        except OSError as e:
+            print(f"[mdns-custom] Socket error: {e}", flush=True)
+
+
+def build_dns_ptr_reply(data, records_map):
+    questions = parse_mdns_questions(data)
+    if not questions:
+        return None
+    tx_id = struct.unpack("!H", data[:2])[0]
+    qname, qtype, qclass = questions[0]
+    if qtype != 12 or not qname.endswith(".in-addr.arpa"):
+        # NXDOMAIN / unsupported
+        return struct.pack("!HHHHHH", tx_id, 0x8503, 1, 0, 0, 0) + encode_mdns_name(qname) + struct.pack("!HH", qtype, qclass)
+
+    rev_ip_part = qname[:-len(".in-addr.arpa")]
+    octets = rev_ip_part.split(".")
+    if len(octets) != 4:
+        return struct.pack("!HHHHHH", tx_id, 0x8503, 1, 0, 0, 0) + encode_mdns_name(qname) + struct.pack("!HH", qtype, qclass)
+    target_ip = ".".join(reversed(octets))
+    question_bytes = encode_mdns_name(qname) + struct.pack("!HH", qtype, qclass)
+
+    fqdn = records_map.get(target_ip)
+    if not fqdn:
+        # NXDOMAIN (RCODE=3), QR=1, AA=1, RD=1
+        return struct.pack("!HHHHHH", tx_id, 0x8503, 1, 0, 0, 0) + question_bytes
+
+    ans = build_mdns_rr(qname, 12, 1, 120, encode_mdns_name(fqdn))
+    # NOERROR (RCODE=0), QR=1, AA=1, RD=1
+    return struct.pack("!HHHHHH", tx_id, 0x8500, 1, 1, 0, 0) + question_bytes + ans
+
+
+def run_dns_ptr_responder(ip, records_map):
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    sock.bind(("0.0.0.0", DNS_PORT))
+    print(f"[rdns] Listening on {ip}:{DNS_PORT} with {len(records_map)} PTR record(s)", flush=True)
+
+    while True:
+        try:
+            data, addr = sock.recvfrom(1024)
+            reply = build_dns_ptr_reply(data, records_map)
+            if reply is not None:
+                sock.sendto(reply, addr)
+                print(f"[rdns] Replied to {addr[0]}:{addr[1]}", flush=True)
+        except OSError as e:
+            print(f"[rdns] Socket error: {e}", flush=True)
+
+
 def main():
     ip = os.getenv("DEVICE_IP", "0.0.0.0").strip()
     mac = get_device_mac()
@@ -706,6 +942,24 @@ def main():
     snmp_sys_name = os.getenv("SNMP_SYS_NAME", hostname).strip()
     snmp_sys_contact = os.getenv("SNMP_SYS_CONTACT", "admin@lab.local").strip()
     snmp_sys_location = os.getenv("SNMP_SYS_LOCATION", "Docker Lab").strip()
+    enable_mdns_custom = get_env_bool("ENABLE_MDNS_CUSTOM", False)
+    mdns_custom_mode = os.getenv("MDNS_CUSTOM_MODE", "companion").strip().lower()
+    mdns_target_host = os.getenv("MDNS_TARGET_HOST", hostname).strip()
+    mdns_companion_instance = os.getenv("MDNS_COMPANION_INSTANCE", hostname).strip()
+    mdns_companion_model = os.getenv("MDNS_COMPANION_MODEL", "iPhone16,1").strip()
+    mdns_companion_osvers = os.getenv("MDNS_COMPANION_OSVERS", "17.4").strip()
+    enable_dns_ptr = get_env_bool("ENABLE_DNS_PTR", False)
+    dns_ptr_records_raw = os.getenv("DNS_PTR_RECORDS", "").strip()
+    dns_ptr_records = {}
+    if dns_ptr_records_raw:
+        for pair in dns_ptr_records_raw.split(";"):
+            pair = pair.strip()
+            if "=" in pair:
+                rec_ip, rec_host = pair.split("=", 1)
+                rec_ip = rec_ip.strip()
+                rec_host = rec_host.strip()
+                if rec_ip and rec_host:
+                    dns_ptr_records[rec_ip] = rec_host
 
     device_uuid = str(uuid.uuid5(uuid.NAMESPACE_DNS, f"{hostname}.{ip}"))
 
@@ -764,6 +1018,32 @@ def main():
                 snmp_sys_contact,
                 snmp_sys_location,
             ),
+            daemon=True,
+        )
+        t.start()
+        threads.append(t)
+
+    if enable_mdns_custom:
+        t = threading.Thread(
+            target=run_custom_mdns_responder,
+            args=(
+                ip,
+                mac,
+                mdns_custom_mode,
+                mdns_target_host,
+                mdns_companion_instance,
+                mdns_companion_model,
+                mdns_companion_osvers,
+            ),
+            daemon=True,
+        )
+        t.start()
+        threads.append(t)
+
+    if enable_dns_ptr:
+        t = threading.Thread(
+            target=run_dns_ptr_responder,
+            args=(ip, dns_ptr_records),
             daemon=True,
         )
         t.start()
