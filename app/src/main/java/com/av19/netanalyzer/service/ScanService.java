@@ -36,6 +36,7 @@ import com.av19.netanalyzer.discovery.DiscoveryMethod;
 import com.av19.netanalyzer.discovery.ICMPDiscovery;
 import com.av19.netanalyzer.discovery.MDNSDiscovery;
 import com.av19.netanalyzer.discovery.NetBIOSDiscovery;
+import com.av19.netanalyzer.discovery.ReverseDNSDiscovery;
 import com.av19.netanalyzer.discovery.SNMPDiscovery;
 import com.av19.netanalyzer.discovery.SSDPDiscovery;
 import com.av19.netanalyzer.discovery.TCPDiscovery;
@@ -46,6 +47,7 @@ import com.av19.netanalyzer.utils.CancellationToken;
 import com.av19.netanalyzer.utils.FingerprintManager;
 import com.av19.netanalyzer.utils.NetUtils;
 import com.av19.netanalyzer.utils.OpenRouterApiClient;
+import com.av19.netanalyzer.utils.PermissionManager;
 import com.av19.netanalyzer.utils.PreferencesManager;
 
 import java.net.Inet4Address;
@@ -153,6 +155,9 @@ public class ScanService extends Service {
                     break;
                 case "SNMP":
                     discoveryMethod = new SNMPDiscovery(this);
+                    break;
+                case "RDNS":
+                    discoveryMethod = new ReverseDNSDiscovery(this);
                     break;
             }
             if (discoveryMethod != null) {
@@ -353,29 +358,21 @@ public class ScanService extends Service {
         downstream = caps.getLinkDownstreamBandwidthKbps();
         upstream = caps.getLinkUpstreamBandwidthKbps();
 
-        if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
-                    WifiManager wifiManager = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
-                    WifiInfo wifiInfo = wifiManager.getConnectionInfo();
-                    if (wifiInfo != null) {
-                        ssid = wifiInfo.getSSID();
-                        bssid = wifiInfo.getBSSID();
-                        rssi = wifiInfo.getRssi();
-                        linkSpeed = wifiInfo.getLinkSpeed();
-                        frequency = wifiInfo.getFrequency();
-                    }
+        if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) && PermissionManager.canReadWifiInfo(this)) {
+            WifiManager wifiManager = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+            WifiInfo wifiInfo = wifiManager != null ? wifiManager.getConnectionInfo() : null;
+            if (wifiInfo != null) {
+                String rawSsid = wifiInfo.getSSID();
+                if (rawSsid != null && !rawSsid.equals("<unknown ssid>")) {
+                    ssid = rawSsid.replaceAll("^\"|\"$", "");
                 }
-            } else {
-                WifiManager wifiManager = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
-                WifiInfo wifiInfo = wifiManager.getConnectionInfo();
-                if (wifiInfo != null) {
-                    ssid = wifiInfo.getSSID();
-                    bssid = wifiInfo.getBSSID();
-                    rssi = wifiInfo.getRssi();
-                    linkSpeed = wifiInfo.getLinkSpeed();
-                    frequency = wifiInfo.getFrequency();
+                String rawBssid = wifiInfo.getBSSID();
+                if (rawBssid != null && !rawBssid.equals("02:00:00:00:00:00")) {
+                    bssid = rawBssid;
                 }
+                rssi = wifiInfo.getRssi();
+                linkSpeed = wifiInfo.getLinkSpeed();
+                frequency = wifiInfo.getFrequency();
             }
         }
 
@@ -393,6 +390,7 @@ public class ScanService extends Service {
             methods.add("NETBIOS");
             methods.add("WSD");
             methods.add("SNMP");
+            methods.add("RDNS");
             if (android.os.Build.VERSION.SDK_INT < 29) {
                 methods.add("ARP");
             }
@@ -401,7 +399,7 @@ public class ScanService extends Service {
         String[] parts = method.split("[+,]");
         for (String part : parts) {
             String trimmed = part.trim().toUpperCase();
-            if (trimmed.equals("ARP") || trimmed.equals("ICMP") || trimmed.equals("TCP") || trimmed.equals("MDNS") || trimmed.equals("SSDP") || trimmed.equals("NETBIOS") || trimmed.equals("WSD") || trimmed.equals("SNMP")) {
+            if (trimmed.equals("ARP") || trimmed.equals("ICMP") || trimmed.equals("TCP") || trimmed.equals("MDNS") || trimmed.equals("SSDP") || trimmed.equals("NETBIOS") || trimmed.equals("WSD") || trimmed.equals("SNMP") || trimmed.equals("RDNS")) {
                 methods.add(trimmed);
             }
         }
@@ -413,6 +411,7 @@ public class ScanService extends Service {
             methods.add("NETBIOS");
             methods.add("WSD");
             methods.add("SNMP");
+            methods.add("RDNS");
         }
         return methods;
     }
@@ -475,6 +474,15 @@ public class ScanService extends Service {
             NotificationManager manager = getSystemService(NotificationManager.class);
             manager.createNotificationChannel(channel);
         }
+    }
+
+    @Override
+    public void onTimeout(int startId, int fgsType) {
+        cancelScan();
+        mainHandler.removeCallbacksAndMessages(null);
+        stopForegroundCompat();
+        repository.reset();
+        stopSelf(startId);
     }
 
     @Nullable

@@ -44,7 +44,9 @@ import com.av19.netanalyzer.data.ScanRecord;
 import com.av19.netanalyzer.data.ScanState;
 import com.av19.netanalyzer.repository.ScanRepository;
 import com.av19.netanalyzer.service.ScanService;
+import com.av19.netanalyzer.ui.main.MainActivity;
 import com.av19.netanalyzer.utils.OpenRouterApiClient;
+import com.av19.netanalyzer.utils.PermissionManager;
 import com.av19.netanalyzer.utils.PreferencesManager;
 import com.av19.netanalyzer.utils.SnackbarUtils;
 import com.av19.netanalyzer.viewmodel.ScanViewModel;
@@ -159,6 +161,17 @@ public class HomeFragment extends Fragment implements ImportConfigDialogFragment
                 playScanStopButtonAnimation();
                 stopScan();
             } else {
+                if (!PermissionManager.hasLocalNetworkAccess(requireContext())) {
+                    SnackbarUtils.showWarning(
+                            requireView(),
+                            requireContext(),
+                            getString(R.string.permissions_local_network_required)
+                    );
+                    if (getActivity() instanceof MainActivity) {
+                        ((MainActivity) getActivity()).showPermissionOnboardingForLocalNetwork();
+                    }
+                    return;
+                }
                 lastBlipDeviceCount = 0;
                 resetProgressPanelForLaunch();
                 playScanLaunchButtonAnimation();

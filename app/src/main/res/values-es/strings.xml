@@ -128,6 +128,12 @@
     <string name="netbios">NetBIOS</string>
     <string name="wsd">WSD</string>
     <string name="snmp">SNMP</string>
+    <string name="rdns">RDNS</string>
+    <string name="rdns_timeout_hint">Timeout por host (ms)</string>
+    <string name="rdns_threads_hint">Hilos</string>
+    <string name="rdns_retries_hint">Reintentos tras timeout</string>
+    <string name="rdns_dns_server_hint">IP de servidor DNS personalizado (opcional)</string>
+    <string name="rdns_private_dns_only_label">Consultar solo servidores DNS locales/privados</string>
     <string name="ports_to_scan">Puertos a escanear</string>
     <string name="ports_100">100</string>
     <string name="ports_500">500</string>
@@ -177,6 +183,8 @@
     <string name="mdns_instance_timeout_hint">Tiempo resolución de instancias (ms)</string>
     <string name="mdns_socket_timeout_hint">Timeout de socket (ms)</string>
     <string name="mdns_send_second_query_label">Reenviar consulta a mitad de tiempo</string>
+    <string name="mdns_probe_known_services_label">Sondear servicios móviles y comunes</string>
+    <string name="mdns_reverse_lookup_label">Resolución inversa mDNS (PTR)</string>
     <string name="scan_phase_discovery">FASE 1/2 · DESCUBRIMIENTO</string>
     <string name="scan_phase_port_scan">FASE 2/2 · PUERTOS</string>
     <plurals name="scan_open_ports_inline">
@@ -184,4 +192,20 @@
         <item quantity="other">%1$s · %2$d puertos abiertos</item>
     </plurals>
     <string name="scan_ports_scanning_host">Escaneando %1$s…</string>
+    <string name="permissions_onboarding_title">Permisos necesarios</string>
+    <string name="permissions_onboarding_intro">NetAnalyzer necesita estos permisos para descubrir dispositivos y leer correctamente los detalles de tu red local:</string>
+    <string name="perm_location_title">Ubicación (datos del Wi-Fi)</string>
+    <string name="perm_location_desc">Android lo exige para leer el nombre (SSID) y BSSID del Wi-Fi conectado. Nunca se rastrea ni guarda tu ubicación física.</string>
+    <string name="perm_nearby_title">Dispositivos Wi-Fi cercanos</string>
+    <string name="perm_nearby_desc">Necesario en Android 13+ para el descubrimiento local por Wi-Fi y mDNS/DNS-SD de móviles, TVs, impresoras y dispositivos IoT.</string>
+    <string name="perm_local_network_title">Acceso a la red local</string>
+    <string name="perm_local_network_desc">Necesario en Android 17+ para enviar sondas TCP, UDP, mDNS, SSDP, WSD, NetBIOS y SNMP dentro de tu red local.</string>
+    <string name="perm_notifications_title">Notificaciones</string>
+    <string name="perm_notifications_desc">Muestra el progreso del escaneo en vivo y un botón rápido para detenerlo mientras se ejecuta en segundo plano.</string>
+    <string name="permissions_onboarding_privacy_note">Todo el escaneo se ejecuta localmente en tu dispositivo. Pulsa Aceptar para conceder estos permisos en Android.</string>
+    <string name="permissions_btn_accept">Aceptar</string>
+    <string name="permissions_btn_settings">Ajustes</string>
+    <string name="permissions_granted_all">Todos los permisos concedidos. Listo para escanear.</string>
+    <string name="permissions_partial_warning">Algunos permisos fueron denegados. Los datos del Wi-Fi o las notificaciones pueden verse limitados.</string>
+    <string name="permissions_local_network_required">El permiso de red local es obligatorio en Android 17+ para escanear tu LAN.</string>
 </resources>

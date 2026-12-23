@@ -20,6 +20,12 @@
     <!-- For Android 13+ - Required to show notifications -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- For Android 13+ - Nearby Wi-Fi/mDNS discovery (Nearby Devices group) -->
+    <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" />
+
+    <!-- For Android 17+ (API 37+) - Local Network Protection for LAN scanning -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+
     <application
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"

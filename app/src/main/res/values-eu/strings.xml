@@ -127,6 +127,12 @@
     <string name="netbios">NetBIOS</string>
     <string name="wsd">WSD</string>
     <string name="snmp">SNMP</string>
+    <string name="rdns">RDNS</string>
+    <string name="rdns_timeout_hint">Timeout host bakoitzeko (ms)</string>
+    <string name="rdns_threads_hint">Hariak</string>
+    <string name="rdns_retries_hint">Saiakera gehigarriak timeout ondoren</string>
+    <string name="rdns_dns_server_hint">DNS zerbitzari pertsonalizatuaren IPa (aukerakoa)</string>
+    <string name="rdns_private_dns_only_label">Kontsultatu DNS zerbitzari lokal/pribatuak bakarrik</string>
     <string name="ports_to_scan">Eskaneatzeko portuak</string>
     <string name="ports_100">100</string>
     <string name="ports_500">500</string>
@@ -176,6 +182,8 @@
     <string name="mdns_instance_timeout_hint">Instantzia ebazpen denbora (ms)</string>
     <string name="mdns_socket_timeout_hint">Socket timeout-a (ms)</string>
     <string name="mdns_send_second_query_label">Birbidali kontsulta denboraren erdian</string>
+    <string name="mdns_probe_known_services_label">Bilatu mugikor eta gailu zerbitzu arruntak</string>
+    <string name="mdns_reverse_lookup_label">Alderantzizko mDNS ebazpena (PTR)</string>
     <string name="scan_phase_discovery">1/2 FASEA · AURKIKUNTZA</string>
     <string name="scan_phase_port_scan">2/2 FASEA · PORTUAK</string>
     <plurals name="scan_open_ports_inline">
@@ -183,4 +191,20 @@
         <item quantity="other">%1$s · %2$d portu ireki</item>
     </plurals>
     <string name="scan_ports_scanning_host">%1$s eskaneatzen…</string>
+    <string name="permissions_onboarding_title">Beharrezko baimenak</string>
+    <string name="permissions_onboarding_intro">NetAnalyzer-ek baimen hauek behar ditu gailuak aurkitzeko eta sare lokaleko xehetasunak behar bezala irakurtzeko:</string>
+    <string name="perm_location_title">Kokapena (Wi-Fi datuak)</string>
+    <string name="perm_location_desc">Android-ek eskatzen du konektatutako Wi-Fiaren izena (SSID) eta BSSID irakurtzeko. Zure kokapen fisikoa ez da inoiz jarraitzen edo gordetzen.</string>
+    <string name="perm_nearby_title">Inguruko Wi-Fi gailuak</string>
+    <string name="perm_nearby_desc">Android 13+ bertsioan beharrezkoa da Wi-Fi eta mDNS/DNS-SD bidez mugikorrak, telebistak, inprimagailuak eta IoT gailuak aurkitzeko.</string>
+    <string name="perm_local_network_title">Sare lokalerako sarbidea</string>
+    <string name="perm_local_network_desc">Android 17+ bertsioan beharrezkoa da zure LANean TCP, UDP, mDNS, SSDP, WSD, NetBIOS eta SNMP probak bidaltzeko.</string>
+    <string name="perm_notifications_title">Jakinarazpenak</string>
+    <string name="perm_notifications_desc">Eskaneatzearen aurrerapena eta gelditzeko botoi azkarra erakusten ditu atzeko planoan exekutatzen ari den bitartean.</string>
+    <string name="permissions_onboarding_privacy_note">Sare eskaneatze guztia lokalki egiten da zure gailuan. Sakatu Onartu baimen hauek Android-en emateko.</string>
+    <string name="permissions_btn_accept">Onartu</string>
+    <string name="permissions_btn_settings">Ezarpenak</string>
+    <string name="permissions_granted_all">Baimen guztiak emanda. Eskaneatzeko prest.</string>
+    <string name="permissions_partial_warning">Baimen batzuk ukatu dira. Wi-Fi datuak edo jakinarazpenak mugatuta egon daitezke.</string>
+    <string name="permissions_local_network_required">Sare lokaleko baimena derrigorrezkoa da Android 17+ bertsioan LANa eskaneatzeko.</string>
 </resources>

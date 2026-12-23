@@ -1,10 +1,16 @@
 package com.av19.netanalyzer.ui.main;
 
+import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
+import android.provider.Settings;
+import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
 
 import androidx.activity.EdgeToEdge;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -15,11 +21,17 @@ import com.av19.netanalyzer.ui.base.BaseActivity;
 import com.av19.netanalyzer.ui.devices.DevicesFragment;
 import com.av19.netanalyzer.ui.home.HomeFragment;
 import com.av19.netanalyzer.ui.settings.SettingsFragment;
+import com.av19.netanalyzer.utils.PermissionManager;
+import com.av19.netanalyzer.utils.SnackbarUtils;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
 
-public class MainActivity extends BaseActivity {
+import java.util.List;
 
+public class MainActivity extends BaseActivity implements PermissionOnboardingDialogFragment.Listener {
+
+    private static final String TAG_PERMISSION_ONBOARDING = "permission_onboarding";
     private BottomNavigationView bottomNavigationView;
+    private ActivityResultLauncher<String[]> permissionLauncher;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -27,11 +39,29 @@ public class MainActivity extends BaseActivity {
         setContentView(R.layout.activity_main);
         setupWindow();
 
+        permissionLauncher = registerForActivityResult(
+                new ActivityResultContracts.RequestMultiplePermissions(),
+                result -> {
+                    PermissionManager.setOnboardingCompleted(this, true);
+                    View root = findViewById(R.id.main);
+                    if (PermissionManager.hasAllRuntimePermissions(this)) {
+                        SnackbarUtils.showSuccess(root, this, getString(R.string.permissions_granted_all));
+                    } else {
+                        SnackbarUtils.showWarning(root, this, getString(R.string.permissions_partial_warning));
+                    }
+                }
+        );
+
         bottomNavigationView = findViewById(R.id.bottom_navigation);
 
         // Fragment inicial
         if (savedInstanceState == null) {
             loadFragment(new HomeFragment());
+            if ((!PermissionManager.hasAllRuntimePermissions(this)
+                    && !PermissionManager.hasCompletedOnboarding(this))
+                    || !PermissionManager.hasLocalNetworkAccess(this)) {
+                showPermissionOnboarding(false);
+            }
         }
 
         bottomNavigationView.setOnItemSelectedListener(item -> {
@@ -69,5 +99,43 @@ public class MainActivity extends BaseActivity {
                 .commit();
 
         return true;
+    }
+
+    public void showPermissionOnboardingForLocalNetwork() {
+        showPermissionOnboarding(true);
+    }
+
+    private void showPermissionOnboarding(boolean showSettingsButton) {
+        if (getSupportFragmentManager().findFragmentByTag(TAG_PERMISSION_ONBOARDING) != null) {
+            return;
+        }
+        PermissionOnboardingDialogFragment dialog =
+                PermissionOnboardingDialogFragment.newInstance(showSettingsButton);
+        dialog.show(getSupportFragmentManager(), TAG_PERMISSION_ONBOARDING);
+    }
+
+    public void requestMissingPermissions() {
+        List<String> missing = PermissionManager.getMissingRuntimePermissions(this);
+        if (missing.isEmpty()) {
+            PermissionManager.setOnboardingCompleted(this, true);
+            return;
+        }
+        permissionLauncher.launch(missing.toArray(new String[0]));
+    }
+
+    public void openAppPermissionSettings() {
+        Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+        intent.setData(Uri.fromParts("package", getPackageName(), null));
+        startActivity(intent);
+    }
+
+    @Override
+    public void onAcceptPermissions() {
+        requestMissingPermissions();
+    }
+
+    @Override
+    public void onOpenSettings() {
+        openAppPermissionSettings();
     }
 }
