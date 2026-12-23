@@ -3,7 +3,7 @@ package com.av19.netanalyzer.discovery;
 import android.content.Context;
 import android.net.nsd.NsdManager;
 import android.net.nsd.NsdServiceInfo;
-import android.os.Build;
+import android.net.wifi.WifiManager;
 import android.util.Log;
 
 import com.av19.netanalyzer.R;
@@ -28,6 +28,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -43,8 +45,13 @@ public class MDNSDiscovery implements DiscoveryMethod {
     private static final int DEFAULT_INSTANCE_TIMEOUT_MS = 5000;
     private static final int DEFAULT_SOCKET_TIMEOUT_MS = 500;
     private static final boolean DEFAULT_SEND_SECOND_QUERY = true;
-    // Porcentajes: fase1 (tipos) 30%, fase2 (instancias) 70%
-    private static final int PHASE1_MAX_PROGRESS = 30;
+    private static final boolean DEFAULT_PROBE_KNOWN_SERVICES = true;
+    private static final boolean DEFAULT_REVERSE_LOOKUP = true;
+    private static final int REVERSE_BATCH_SIZE = 16;
+    private static final int REVERSE_BATCH_DELAY_MS = 15;
+    // Porcentajes: fase1 (tipos) 25%, fase2 (instancias) 55% (o 75% sin reverse), fase3 (reverse PTR) 20%
+    private static final int PHASE1_MAX_PROGRESS = 25;
+    private static final int PHASE2_MAX_PROGRESS_WITH_REVERSE = 80;
 
     private final Context context;
     private final NsdManager nsdManager;
@@ -52,7 +59,10 @@ public class MDNSDiscovery implements DiscoveryMethod {
     private final int instanceTimeoutMs;
     private final int socketTimeoutMs;
     private final boolean sendSecondQuery;
+    private final boolean probeKnownServices;
+    private final boolean reverseLookup;
     private final Map<String, DeviceInfo> foundDevices = new ConcurrentHashMap<>();
+    private final Map<String, Integer> hostnameQualityByIp = new ConcurrentHashMap<>();
     private final Set<String> discoveredServiceTypes = Collections.synchronizedSet(new HashSet<>());
     private final Set<NsdManager.DiscoveryListener> activeListeners = Collections.synchronizedSet(new HashSet<>());
 
@@ -63,6 +73,8 @@ public class MDNSDiscovery implements DiscoveryMethod {
         this.instanceTimeoutMs = DEFAULT_INSTANCE_TIMEOUT_MS;
         this.socketTimeoutMs = DEFAULT_SOCKET_TIMEOUT_MS;
         this.sendSecondQuery = DEFAULT_SEND_SECOND_QUERY;
+        this.probeKnownServices = DEFAULT_PROBE_KNOWN_SERVICES;
+        this.reverseLookup = DEFAULT_REVERSE_LOOKUP;
         if (nsdManager == null) {
             Log.e(TAG, "NsdManager is null! MDNS discovery will not work.");
         }
@@ -70,16 +82,25 @@ public class MDNSDiscovery implements DiscoveryMethod {
 
     public MDNSDiscovery() {
         this(DEFAULT_SERVICE_TYPE_TIMEOUT_MS, DEFAULT_INSTANCE_TIMEOUT_MS,
-                DEFAULT_SOCKET_TIMEOUT_MS, DEFAULT_SEND_SECOND_QUERY);
+                DEFAULT_SOCKET_TIMEOUT_MS, DEFAULT_SEND_SECOND_QUERY,
+                DEFAULT_PROBE_KNOWN_SERVICES, DEFAULT_REVERSE_LOOKUP);
     }
 
     public MDNSDiscovery(int serviceTypeTimeoutMs, int instanceTimeoutMs, int socketTimeoutMs, boolean sendSecondQuery) {
+        this(serviceTypeTimeoutMs, instanceTimeoutMs, socketTimeoutMs, sendSecondQuery,
+                DEFAULT_PROBE_KNOWN_SERVICES, DEFAULT_REVERSE_LOOKUP);
+    }
+
+    public MDNSDiscovery(int serviceTypeTimeoutMs, int instanceTimeoutMs, int socketTimeoutMs,
+                         boolean sendSecondQuery, boolean probeKnownServices, boolean reverseLookup) {
         this.context = null;
         this.nsdManager = null;
         this.serviceTypeTimeoutMs = serviceTypeTimeoutMs;
         this.instanceTimeoutMs = instanceTimeoutMs;
         this.socketTimeoutMs = socketTimeoutMs;
         this.sendSecondQuery = sendSecondQuery;
+        this.probeKnownServices = probeKnownServices;
+        this.reverseLookup = reverseLookup;
     }
 
     @Override
@@ -97,6 +118,8 @@ public class MDNSDiscovery implements DiscoveryMethod {
         int effectiveInstanceTimeout = instanceTimeoutMs;
         int effectiveSocketTimeout = socketTimeoutMs;
         boolean effectiveSendSecondQuery = sendSecondQuery;
+        boolean effectiveProbeKnownServices = probeKnownServices;
+        boolean effectiveReverseLookup = reverseLookup;
 
         if (context != null) {
             PreferencesManager pm = new PreferencesManager(context);
@@ -124,13 +147,20 @@ public class MDNSDiscovery implements DiscoveryMethod {
 
             effectiveSendSecondQuery = Boolean.parseBoolean(
                     pm.getMethodParam("mdns", "send_second_query", String.valueOf(DEFAULT_SEND_SECOND_QUERY)));
+            effectiveProbeKnownServices = Boolean.parseBoolean(
+                    pm.getMethodParam("mdns", "probe_known_services", String.valueOf(DEFAULT_PROBE_KNOWN_SERVICES)));
+            effectiveReverseLookup = Boolean.parseBoolean(
+                    pm.getMethodParam("mdns", "reverse_lookup", String.valueOf(DEFAULT_REVERSE_LOOKUP)));
         }
 
         Log.d(TAG, "Starting MDNS discovery (svcTimeout=" + effectiveServiceTypeTimeout
                 + "ms, instTimeout=" + effectiveInstanceTimeout
                 + "ms, sockTimeout=" + effectiveSocketTimeout
-                + "ms, sendSecondQuery=" + effectiveSendSecondQuery + ")...");
+                + "ms, sendSecondQuery=" + effectiveSendSecondQuery
+                + ", probeKnownServices=" + effectiveProbeKnownServices
+                + ", reverseLookup=" + effectiveReverseLookup + ")...");
         foundDevices.clear();
+        hostnameQualityByIp.clear();
         discoveredServiceTypes.clear();
         activeListeners.clear();
 
@@ -141,76 +171,97 @@ public class MDNSDiscovery implements DiscoveryMethod {
 
         if (callback != null) callback.onProgress(0, "Discovering MDNS service types...");
 
-        // ==================== FASE 1: DESCUBRIR TIPOS DE SERVICIO ====================
-        List<String> serviceTypes = discoverServiceTypes(
-                token, callback, effectiveServiceTypeTimeout, effectiveSocketTimeout, effectiveSendSecondQuery);
-        Log.i(TAG, "Discovered " + serviceTypes.size() + " service types");
-
-        if (token != null && token.isCancelled()) {
-            return new ArrayList<>(foundDevices.values());
-        }
-
-        if (callback != null) {
-            callback.onProgress(PHASE1_MAX_PROGRESS, "Found " + serviceTypes.size() + " service types");
-        }
-
-        if (serviceTypes.isEmpty()) {
-            Log.d(TAG, "No service types found, finishing MDNS discovery");
-            if (callback != null) callback.onProgress(100, "No services found");
-            return new ArrayList<>(foundDevices.values());
-        }
-
-        // ==================== FASE 2: DESCUBRIR INSTANCIAS ====================
-        CountDownLatch latch = new CountDownLatch(serviceTypes.size());
-        AtomicInteger completedTypes = new AtomicInteger(0);
-        int totalTypes = serviceTypes.size();
-        int phase2Range = 100 - PHASE1_MAX_PROGRESS;
-        Runnable stopAllListener = this::stopAllDiscoveries;
-        if (token != null) {
-            token.registerListener(stopAllListener);
-        }
-
+        WifiManager.MulticastLock multicastLock = acquireMulticastLock();
         try {
-            for (String serviceType : serviceTypes) {
-                if (token != null && token.isCancelled()) break;
-                startSubDiscovery(serviceType, token, latch, completedTypes, totalTypes, phase2Range, effectiveInstanceTimeout, callback);
+            // ==================== FASE 1: DESCUBRIR TIPOS DE SERVICIO ====================
+            List<String> serviceTypes = discoverServiceTypes(
+                    token, callback, effectiveServiceTypeTimeout, effectiveSocketTimeout, effectiveSendSecondQuery);
+
+            if (effectiveProbeKnownServices) {
+                for (String known : MDNSParser.KNOWN_MOBILE_SERVICES) {
+                    if (!serviceTypes.contains(known)) {
+                        serviceTypes.add(known);
+                    }
+                }
+            }
+            Log.i(TAG, "Total service types to browse: " + serviceTypes.size());
+
+            if (token != null && token.isCancelled()) {
+                return new ArrayList<>(foundDevices.values());
             }
 
-            // Esperar comprobando cancelación cada 200ms
-            long deadline = System.currentTimeMillis() + effectiveInstanceTimeout + 2000L;
-            boolean completed = false;
-            while (System.currentTimeMillis() < deadline) {
-                if (token != null && token.isCancelled()) {
+            if (callback != null) {
+                callback.onProgress(PHASE1_MAX_PROGRESS, "Found " + serviceTypes.size() + " service types");
+            }
+
+            int phase2EndProgress = effectiveReverseLookup ? PHASE2_MAX_PROGRESS_WITH_REVERSE : 100;
+
+            // ==================== FASE 2: DESCUBRIR INSTANCIAS ====================
+            if (!serviceTypes.isEmpty()) {
+                CountDownLatch latch = new CountDownLatch(serviceTypes.size());
+                AtomicInteger completedTypes = new AtomicInteger(0);
+                int totalTypes = serviceTypes.size();
+                int phase2Range = phase2EndProgress - PHASE1_MAX_PROGRESS;
+                Runnable stopAllListener = this::stopAllDiscoveries;
+                if (token != null) {
+                    token.registerListener(stopAllListener);
+                }
+
+                try {
+                    for (String serviceType : serviceTypes) {
+                        if (token != null && token.isCancelled()) break;
+                        startSubDiscovery(serviceType, token, latch, completedTypes, totalTypes, phase2Range, effectiveInstanceTimeout, callback);
+                    }
+
+                    // Esperar comprobando cancelación cada 200ms
+                    long deadline = System.currentTimeMillis() + effectiveInstanceTimeout + 2000L;
+                    boolean completed = false;
+                    while (System.currentTimeMillis() < deadline) {
+                        if (token != null && token.isCancelled()) {
+                            stopAllDiscoveries();
+                            break;
+                        }
+                        long remaining = Math.min(200L, Math.max(1L, deadline - System.currentTimeMillis()));
+                        if (latch.await(remaining, TimeUnit.MILLISECONDS)) {
+                            completed = true;
+                            break;
+                        }
+                    }
+                    if (!completed) {
+                        if (token == null || !token.isCancelled()) {
+                            Log.w(TAG, "Not all service types completed within timeout, forcing stop");
+                        }
+                        stopAllDiscoveries();
+                    } else {
+                        Log.d(TAG, "All service types completed successfully");
+                    }
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    Log.w(TAG, "Discovery interrupted");
                     stopAllDiscoveries();
-                    break;
+                } finally {
+                    if (token != null) {
+                        token.unregisterListener(stopAllListener);
+                    }
                 }
-                long remaining = Math.min(200L, Math.max(1L, deadline - System.currentTimeMillis()));
-                if (latch.await(remaining, TimeUnit.MILLISECONDS)) {
-                    completed = true;
-                    break;
-                }
-            }
-            if (!completed) {
-                if (token == null || !token.isCancelled()) {
-                    Log.w(TAG, "Not all service types completed within timeout, forcing stop");
-                }
-                stopAllDiscoveries();
             } else {
-                Log.d(TAG, "All service types completed successfully");
+                Log.d(TAG, "No service types found, skipping instance browsing");
             }
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            Log.w(TAG, "Discovery interrupted");
-            stopAllDiscoveries();
-        } finally {
-            if (token != null) {
-                token.unregisterListener(stopAllListener);
-            }
-        }
 
-        // Asegurar 100% solo si no se canceló
-        if (callback != null && (token == null || !token.isCancelled()) && completedTypes.get() >= totalTypes) {
-            callback.onProgress(100, "MDNS discovery finished");
+            // ==================== FASE 3: RESOLUCIÓN INVERSA mDNS (PTR) ====================
+            if (effectiveReverseLookup && (token == null || !token.isCancelled())) {
+                if (callback != null) {
+                    callback.onProgress(PHASE2_MAX_PROGRESS_WITH_REVERSE, "Running reverse mDNS lookup...");
+                }
+                performReverseMdnsLookup(network, token, callback, effectiveSocketTimeout, effectiveSendSecondQuery);
+            }
+
+            // Asegurar 100% solo si no se canceló
+            if (callback != null && (token == null || !token.isCancelled())) {
+                callback.onProgress(100, "MDNS discovery finished");
+            }
+        } finally {
+            releaseMulticastLock(multicastLock);
         }
 
         Log.d(TAG, "MDNS discovery finished. Found " + foundDevices.size() + " devices");
@@ -437,34 +488,215 @@ public class MDNSDiscovery implements DiscoveryMethod {
         activeListeners.clear();
     }
 
-    private void processResolvedService(NsdServiceInfo info, ProgressCallback callback) {
-        String ip = info.getHost().getHostAddress();
-        if (ip == null) return;
-
-        Log.d(TAG, "Found device: " + info.getServiceName() + " @ " + ip);
-
-        DeviceInfo device = foundDevices.get(ip);
-        if (device == null) {
-            device = new DeviceInfo(ip, null, null, new ArrayList<>());
-            foundDevices.put(ip, device);
-        }
-
-        if (info.getServiceName() != null) {
-            device.setHostname(new DeviceInfo.PriorityValue(0, info.getServiceName()));
-        }
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            Map<String, byte[]> attributes = info.getAttributes();
-            if (attributes.containsKey("md") && device.getModel() == null) {
-                device.setModel(new DeviceInfo.PriorityValue(0, new String(attributes.get("md"))));
-            } else if (attributes.containsKey("modelid") && device.getModel() == null) {
-                device.setModel(new DeviceInfo.PriorityValue(0, new String(attributes.get("modelid"))));
+    private void performReverseMdnsLookup(
+            NetworkInfo network,
+            CancellationToken token,
+            ProgressCallback callback,
+            int socketTimeoutMs,
+            boolean sendSecondQuery
+    ) {
+        Set<String> targetIps = new LinkedHashSet<>(foundDevices.keySet());
+        if (network != null && network.getNetworkAddress() != null
+                && network.getPrefix() >= 24 && network.getPrefix() <= 30) {
+            try {
+                int netInt = NetUtils.ipToInt(network.getNetworkAddress());
+                int hostCount = (1 << (32 - network.getPrefix())) - 2;
+                int limit = Math.min(hostCount, 254);
+                for (int i = 1; i <= limit; i++) {
+                    targetIps.add(NetUtils.intToIp(netInt + i));
+                }
+            } catch (IllegalArgumentException e) {
+                Log.w(TAG, "Invalid network address for reverse mDNS: " + network.getNetworkAddress());
             }
         }
 
-        if (callback != null) {
-            callback.onDeviceFound(device);
+        if (targetIps.isEmpty()) {
+            return;
         }
+
+        MulticastSocket socket = MDNSUtils.openMulticastSocket();
+        if (socket == null) {
+            Log.w(TAG, "Failed to open multicast socket for reverse mDNS lookup");
+            return;
+        }
+
+        final MulticastSocket activeSocket = socket;
+        Runnable closeSocketListener = activeSocket::close;
+        if (token != null) {
+            token.registerListener(closeSocketListener);
+        }
+
+        try {
+            socket.setSoTimeout(socketTimeoutMs);
+            Set<String> resolvedReverseIps = new HashSet<>();
+
+            sendReversePtrBatches(socket, targetIps, token);
+
+            long listenMs = Math.min(Math.max(socketTimeoutMs * 4L, 2500L), 3000L);
+            long startTime = System.currentTimeMillis();
+            boolean retrySent = false;
+            byte[] buf = new byte[4096];
+
+            while (System.currentTimeMillis() - startTime < listenMs
+                    && (token == null || !token.isCancelled())) {
+                if (sendSecondQuery && !retrySent
+                        && (System.currentTimeMillis() - startTime) >= listenMs / 2L) {
+                    Set<String> unresolvedIps = new LinkedHashSet<>();
+                    for (String ip : targetIps) {
+                        if (!resolvedReverseIps.contains(ip)) {
+                            unresolvedIps.add(ip);
+                        }
+                    }
+                    if (!unresolvedIps.isEmpty()) {
+                        sendReversePtrBatches(socket, unresolvedIps, token);
+                        Log.d(TAG, "Sent retry reverse mDNS PTR queries for " + unresolvedIps.size() + " IP(s)");
+                    }
+                    retrySent = true;
+                }
+
+                try {
+                    DatagramPacket packet = new DatagramPacket(buf, buf.length);
+                    socket.receive(packet);
+                    if (token != null && token.isCancelled()) break;
+                    Map<String, String> resolved = MDNSUtils.parseReversePtrResponse(packet.getData(), packet.getLength());
+                    for (Map.Entry<String, String> entry : resolved.entrySet()) {
+                        String ip = entry.getKey();
+                        String targetHost = entry.getValue();
+                        resolvedReverseIps.add(ip);
+                        MDNSParser.ParsedMdnsInfo info = MDNSParser.parseReversePtrHostname(targetHost);
+                        if (info.hostname == null) continue;
+
+                        DeviceInfo device = foundDevices.computeIfAbsent(
+                                ip, k -> new DeviceInfo(k, null, null, new ArrayList<>()));
+                        MDNSParser.applyParsedInfo(device, info, hostnameQualityByIp);
+                        Log.d(TAG, "Reverse mDNS resolved " + ip + " -> " + info.hostname);
+                        if (callback != null) {
+                            callback.onDeviceFound(snapshotDevice(device));
+                        }
+                    }
+                } catch (java.net.SocketTimeoutException e) {
+                    // timeout esperado
+                } catch (Exception e) {
+                    if (token == null || !token.isCancelled()) {
+                        Log.w(TAG, "Error receiving reverse mDNS response", e);
+                    }
+                }
+            }
+        } catch (Exception e) {
+            if (token == null || !token.isCancelled()) {
+                Log.w(TAG, "Reverse mDNS lookup failed", e);
+            }
+        } finally {
+            if (token != null) {
+                token.unregisterListener(closeSocketListener);
+            }
+            socket.close();
+        }
+    }
+
+    private void sendReversePtrBatches(MulticastSocket socket, Set<String> ips, CancellationToken token) {
+        List<String> reverseNames = new ArrayList<>();
+        for (String ip : ips) {
+            String arpa = MDNSParser.buildReverseIpv4Name(ip);
+            if (arpa != null) {
+                reverseNames.add(arpa);
+            }
+        }
+        for (int i = 0; i < reverseNames.size(); i += REVERSE_BATCH_SIZE) {
+            if (token != null && token.isCancelled()) break;
+            int end = Math.min(i + REVERSE_BATCH_SIZE, reverseNames.size());
+            List<String> batch = reverseNames.subList(i, end);
+            byte[] query = MDNSUtils.buildMultiQuery(batch, MDNSUtils.TYPE_PTR);
+            MDNSUtils.sendQuery(socket, query);
+            if (end < reverseNames.size()) {
+                try {
+                    Thread.sleep(REVERSE_BATCH_DELAY_MS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+        }
+    }
+
+    private void processResolvedService(NsdServiceInfo info, ProgressCallback callback) {
+        if (info == null || info.getHost() == null) return;
+        String ip = info.getHost().getHostAddress();
+        if (ip == null) return;
+
+        String rawHostName = info.getHost().getHostName();
+        String srvHostName = (rawHostName != null && !rawHostName.equals(ip)) ? rawHostName : null;
+
+        Log.d(TAG, "Found device: " + info.getServiceName() + " (" + info.getServiceType() + ") @ " + ip);
+
+        DeviceInfo device = foundDevices.computeIfAbsent(
+                ip, k -> new DeviceInfo(k, null, null, new ArrayList<>()));
+
+        MDNSParser.ResolvedServiceData resolvedData = new MDNSParser.ResolvedServiceData(
+                ip,
+                info.getServiceType(),
+                info.getServiceName(),
+                srvHostName,
+                info.getPort(),
+                info.getAttributes()
+        );
+        MDNSParser.ParsedMdnsInfo parsed = MDNSParser.parseService(resolvedData);
+        MDNSParser.applyParsedInfo(device, parsed, hostnameQualityByIp);
+
+        if (callback != null) {
+            callback.onDeviceFound(snapshotDevice(device));
+        }
+    }
+
+    private WifiManager.MulticastLock acquireMulticastLock() {
+        if (context == null) return null;
+        try {
+            WifiManager wifiManager = (WifiManager) context.getSystemService(Context.WIFI_SERVICE);
+            if (wifiManager == null) return null;
+            WifiManager.MulticastLock lock = wifiManager.createMulticastLock("NetAnalyzer:MDNS");
+            lock.setReferenceCounted(false);
+            lock.acquire();
+            return lock;
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private void releaseMulticastLock(WifiManager.MulticastLock lock) {
+        if (lock == null) return;
+        try {
+            if (lock.isHeld()) {
+                lock.release();
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private static DeviceInfo snapshotDevice(DeviceInfo src) {
+        List<Integer> portsCopy = src.getOpenPorts() != null
+                ? new ArrayList<>(src.getOpenPorts())
+                : new ArrayList<>();
+        DeviceInfo copy = new DeviceInfo(src.getIp(), src.getMac(), src.getVendor(), portsCopy);
+        copy.setVendor(src.getVendor(), src.getVendorPriority());
+        copy.setIsCurrent(src.getIsCurrent());
+        copy.setIsGateway(src.getIsGateway());
+        copy.setIsDNS(src.getIsDNS());
+        copy.setTtl(src.getTtl());
+        if (src.getOs() != null) {
+            copy.setOs(new DeviceInfo.PriorityValue(src.getOs().getPriority(), src.getOs().getValue()));
+        }
+        if (src.getModel() != null) {
+            copy.setModel(new DeviceInfo.PriorityValue(src.getModel().getPriority(), src.getModel().getValue()));
+        }
+        if (src.getHostname() != null) {
+            copy.setHostname(new DeviceInfo.PriorityValue(src.getHostname().getPriority(), src.getHostname().getValue()));
+        }
+        if (src.getExtraDetails() != null) {
+            for (Map.Entry<String, String> e : src.getExtraDetails().entrySet()) {
+                copy.addDetail(e.getKey(), e.getValue());
+            }
+        }
+        return copy;
     }
 
     // ======================== CLASE INTERNA MDNSUtils ========================
@@ -530,18 +762,24 @@ public class MDNSDiscovery implements DiscoveryMethod {
         }
 
         public static byte[] buildQuery(String name, int type) {
+            return buildMultiQuery(Collections.singletonList(name), type);
+        }
+
+        public static byte[] buildMultiQuery(List<String> names, int type) {
             try {
                 ByteArrayOutputStream baos = new ByteArrayOutputStream();
                 DataOutputStream dos = new DataOutputStream(baos);
-                dos.writeShort(0);      // ID
-                dos.writeShort(0);      // Flags
-                dos.writeShort(1);      // QDCOUNT
-                dos.writeShort(0);      // ANCOUNT
-                dos.writeShort(0);      // NSCOUNT
-                dos.writeShort(0);      // ARCOUNT
-                writeDnsName(dos, name);
-                dos.writeShort(type);
-                dos.writeShort(CLASS_IN);
+                dos.writeShort(0);            // ID
+                dos.writeShort(0);            // Flags
+                dos.writeShort(names.size()); // QDCOUNT
+                dos.writeShort(0);            // ANCOUNT
+                dos.writeShort(0);            // NSCOUNT
+                dos.writeShort(0);            // ARCOUNT
+                for (String name : names) {
+                    writeDnsName(dos, name);
+                    dos.writeShort(type);
+                    dos.writeShort(CLASS_IN);
+                }
                 dos.flush();
                 return baos.toByteArray();
             } catch (IOException e) {
@@ -577,12 +815,14 @@ public class MDNSDiscovery implements DiscoveryMethod {
             StringBuilder sb = new StringBuilder();
             boolean first = true;
             int savedPos = -1;
+            int jumps = 0;
             while (buf.remaining() > 0) {
                 int len = buf.get() & 0xFF;
                 if (len == 0) break;
                 if ((len & 0xC0) == 0xC0) {
                     if (buf.remaining() < 1) break;
                     int offset = ((len & 0x3F) << 8) | (buf.get() & 0xFF);
+                    if (offset >= buf.limit() || ++jumps > 16) break;
                     if (savedPos == -1) savedPos = buf.position();
                     buf.position(offset);
                     continue;
@@ -591,7 +831,7 @@ public class MDNSDiscovery implements DiscoveryMethod {
                 if (!first) sb.append('.');
                 byte[] labelBytes = new byte[len];
                 buf.get(labelBytes);
-                sb.append(new String(labelBytes));
+                sb.append(new String(labelBytes, StandardCharsets.UTF_8));
                 first = false;
             }
             if (savedPos != -1) buf.position(savedPos);
@@ -663,6 +903,48 @@ public class MDNSDiscovery implements DiscoveryMethod {
                     buf.position(buf.position() + rdLength);
                 }
             }
+        }
+
+        public static Map<String, String> parseReversePtrResponse(byte[] data, int length) {
+            Map<String, String> results = new LinkedHashMap<>();
+            if (data == null || length < 12) return results;
+            ByteBuffer buf = ByteBuffer.wrap(data, 0, Math.min(length, data.length));
+            buf.getShort(); // ID
+            buf.getShort(); // Flags
+            int qdCount = buf.getShort() & 0xFFFF;
+            int anCount = buf.getShort() & 0xFFFF;
+            int nsCount = buf.getShort() & 0xFFFF;
+            int arCount = buf.getShort() & 0xFFFF;
+
+            for (int i = 0; i < qdCount; i++) {
+                skipDnsName(buf);
+                if (buf.remaining() < 4) return results;
+                buf.getShort(); // type
+                buf.getShort(); // class
+            }
+
+            int totalRecords = anCount + nsCount + arCount;
+            for (int i = 0; i < totalRecords; i++) {
+                if (buf.remaining() < 1) return results;
+                String ownerName = readDnsName(buf);
+                if (buf.remaining() < 10) return results;
+                int type = buf.getShort() & 0xFFFF;
+                buf.getShort(); // class
+                buf.getInt();   // TTL
+                int rdLength = buf.getShort() & 0xFFFF;
+                if (buf.remaining() < rdLength) return results;
+
+                int rdStart = buf.position();
+                if (type == TYPE_PTR) {
+                    String ip = MDNSParser.extractIpv4FromReverseName(ownerName);
+                    String target = readDnsName(buf);
+                    if (ip != null && target != null && !target.trim().isEmpty()) {
+                        results.putIfAbsent(ip, target);
+                    }
+                }
+                buf.position(rdStart + rdLength);
+            }
+            return results;
         }
     }
 }
