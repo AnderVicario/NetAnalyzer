@@ -357,6 +357,273 @@ public class MDNSDiscoveryTest {
         assertTrue(cyclicResult.isEmpty());
     }
 
+    @Test
+    public void parseServiceResponse_quickShareAndCompanionWithCompression_parsesEndToEnd() throws Exception {
+        // Quick Share packet with compressed owner/target names
+        byte[] qsPacket = buildFullServiceResponsePacket(
+                "_FC9F5ED42C8A._tcp.local",
+                "I1hDTUz8n14AAA",
+                "android-phone.local",
+                41234,
+                Collections.singletonList("n=AgAAAAAAAAAAAAAAAAAAAAAOR2FsYXh5IFMyNCBMYWI"),
+                new byte[]{(byte) 192, (byte) 168, 0, (byte) 228},
+                true
+        );
+        Set<String> qsAllowed = Collections.singleton("_fc9f5ed42c8a._tcp");
+        List<MDNSParser.ResolvedServiceData> qsResults =
+                MDNSDiscovery.MDNSUtils.parseServiceResponse(qsPacket, qsPacket.length, null, qsAllowed);
+        assertEquals(1, qsResults.size());
+        MDNSParser.ResolvedServiceData qsData = qsResults.get(0);
+        assertEquals("192.168.0.228", qsData.ip);
+        assertEquals(41234, qsData.port);
+        assertEquals("_fc9f5ed42c8a._tcp", qsData.serviceType);
+        assertEquals("I1hDTUz8n14AAA", qsData.serviceName);
+        assertNull(qsData.srvHostName);
+
+        MDNSParser.ParsedMdnsInfo qsParsed = MDNSParser.parseService(qsData);
+        assertEquals("Galaxy S24 Lab", qsParsed.hostname);
+        assertEquals("Android", qsParsed.os);
+        assertEquals("Phone (Quick Share)", qsParsed.deviceType);
+
+        // Apple Companion Link packet with compressed names
+        byte[] compPacket = buildFullServiceResponsePacket(
+                "_companion-link._tcp.local",
+                "0242AC100009@iPhone de Lab",
+                "iPhone-de-Lab.local",
+                49152,
+                Arrays.asList("rpMd=iPhone16,1", "osvers=17.4"),
+                new byte[]{(byte) 192, (byte) 168, 0, (byte) 230},
+                true
+        );
+        Set<String> compAllowed = Collections.singleton("_companion-link._tcp");
+        List<MDNSParser.ResolvedServiceData> compResults =
+                MDNSDiscovery.MDNSUtils.parseServiceResponse(compPacket, compPacket.length, null, compAllowed);
+        assertEquals(1, compResults.size());
+        MDNSParser.ResolvedServiceData compData = compResults.get(0);
+        assertEquals("192.168.0.230", compData.ip);
+        assertEquals(49152, compData.port);
+        assertNull(compData.srvHostName);
+
+        MDNSParser.ParsedMdnsInfo compParsed = MDNSParser.parseService(compData);
+        assertEquals("iPhone de Lab", compParsed.hostname);
+        assertEquals("Apple", compParsed.vendor);
+        assertEquals("iPhone 15 Pro", compParsed.model);
+        assertEquals("iOS 17.4", compParsed.os);
+        assertEquals("iPhone (mDNS)", compParsed.deviceType);
+        assertEquals("02:42:AC:10:00:09", compParsed.mac);
+    }
+
+    @Test
+    public void parseServiceResponse_instanceNameWithDots_preservesDots() throws Exception {
+        byte[] packet = buildFullServiceResponsePacket(
+                "_ipp._tcp.local",
+                "HP.Office.2",
+                "printer.local",
+                631,
+                Collections.singletonList("ty=HP LaserJet"),
+                new byte[]{(byte) 192, (byte) 168, 0, (byte) 223},
+                false
+        );
+        List<MDNSParser.ResolvedServiceData> results = MDNSDiscovery.MDNSUtils.parseServiceResponse(
+                packet, packet.length, null, Collections.singleton("_ipp._tcp"));
+        assertEquals(1, results.size());
+        assertEquals("HP.Office.2", results.get(0).serviceName);
+    }
+
+    @Test
+    public void parseServiceResponse_missingARecord_fallsBackToSourceIpv4() throws Exception {
+        byte[] packet = buildFullServiceResponsePacket(
+                "_ipp._tcp.local",
+                "Printer",
+                "printer.local",
+                631,
+                Collections.emptyList(),
+                null,
+                false
+        );
+        List<MDNSParser.ResolvedServiceData> results = MDNSDiscovery.MDNSUtils.parseServiceResponse(
+                packet, packet.length, "192.168.0.223", Collections.singleton("_ipp._tcp"));
+        assertEquals(1, results.size());
+        assertEquals("192.168.0.223", results.get(0).ip);
+
+        // Non-IPv4 fallback must not be accepted
+        List<MDNSParser.ResolvedServiceData> noIpResults = MDNSDiscovery.MDNSUtils.parseServiceResponse(
+                packet, packet.length, "fe80::1", Collections.singleton("_ipp._tcp"));
+        assertTrue(noIpResults.isEmpty());
+    }
+
+    @Test
+    public void parseServiceResponse_filtersUnrequestedServiceTypes() throws Exception {
+        byte[] packet = buildFullServiceResponsePacket(
+                "_companion-link._tcp.local",
+                "0242AC100009@iPhone de Lab",
+                "iPhone-de-Lab.local",
+                49152,
+                Arrays.asList("rpMd=iPhone16,1", "osvers=17.4"),
+                new byte[]{(byte) 192, (byte) 168, 0, (byte) 230},
+                false
+        );
+        List<MDNSParser.ResolvedServiceData> results = MDNSDiscovery.MDNSUtils.parseServiceResponse(
+                packet, packet.length, "192.168.0.230", Collections.singleton("_ipp._tcp"));
+        assertTrue(results.isEmpty());
+    }
+
+    @Test
+    public void parseServiceResponse_malformedAndCyclicPackets_doNotThrow() throws Exception {
+        // Cyclic compression pointer in PTR target
+        byte[] cyclic = new byte[]{
+                0, 0, (byte) 0x84, 0,
+                0, 0, 0, 1, 0, 0, 0, 0,
+                (byte) 0xC0, 0x0C
+        };
+        assertTrue(MDNSDiscovery.MDNSUtils.parseServiceResponse(cyclic, cyclic.length, "192.168.0.1", null).isEmpty());
+
+        // Truncated TXT/SRV/A records
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        DataOutputStream dos = new DataOutputStream(baos);
+        dos.writeShort(0);
+        dos.writeShort(0x8400);
+        dos.writeShort(0);
+        dos.writeShort(3);
+        dos.writeShort(0);
+        dos.writeShort(0);
+
+        // Truncated SRV (rdLength = 2 < 6)
+        writeDnsName(dos, "inst._ipp._tcp.local");
+        dos.writeShort(MDNSDiscovery.MDNSUtils.TYPE_SRV);
+        dos.writeShort(MDNSDiscovery.MDNSUtils.CLASS_IN);
+        dos.writeInt(120);
+        dos.writeShort(2);
+        dos.writeShort(0);
+
+        // Truncated TXT (entryLen exceeds rdLength)
+        writeDnsName(dos, "inst._ipp._tcp.local");
+        dos.writeShort(MDNSDiscovery.MDNSUtils.TYPE_TXT);
+        dos.writeShort(MDNSDiscovery.MDNSUtils.CLASS_IN);
+        dos.writeInt(120);
+        dos.writeShort(3);
+        dos.writeByte(20);
+        dos.writeByte('k');
+        dos.writeByte('=');
+
+        // Truncated A (rdLength = 2 != 4)
+        writeDnsName(dos, "host.local");
+        dos.writeShort(MDNSDiscovery.MDNSUtils.TYPE_A);
+        dos.writeShort(MDNSDiscovery.MDNSUtils.CLASS_IN);
+        dos.writeInt(120);
+        dos.writeShort(2);
+        dos.writeShort(0x0102);
+
+        dos.flush();
+        byte[] truncated = baos.toByteArray();
+        assertTrue(MDNSDiscovery.MDNSUtils.parseServiceResponse(truncated, truncated.length, "192.168.0.1", null).isEmpty());
+    }
+
+    private static byte[] buildFullServiceResponsePacket(
+            String serviceTypeFqdn,
+            String instanceName,
+            String targetHostFqdn,
+            int port,
+            List<String> txtEntries,
+            byte[] ipv4,
+            boolean useCompression
+    ) throws IOException {
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        DataOutputStream dos = new DataOutputStream(baos);
+
+        int answerCount = 3 + (ipv4 != null ? 1 : 0);
+        dos.writeShort(0);
+        dos.writeShort(0x8400);
+        dos.writeShort(1); // QDCOUNT
+        dos.writeShort(answerCount);
+        dos.writeShort(0);
+        dos.writeShort(0);
+
+        int svcTypeOffset = baos.size();
+        writeDnsName(dos, serviceTypeFqdn);
+        dos.writeShort(MDNSDiscovery.MDNSUtils.TYPE_PTR);
+        dos.writeShort(MDNSDiscovery.MDNSUtils.CLASS_IN);
+
+        // PTR record
+        if (useCompression) {
+            dos.writeShort(0xC000 | svcTypeOffset);
+        } else {
+            writeDnsName(dos, serviceTypeFqdn);
+        }
+        dos.writeShort(MDNSDiscovery.MDNSUtils.TYPE_PTR);
+        dos.writeShort(MDNSDiscovery.MDNSUtils.CLASS_IN);
+        dos.writeInt(120);
+        ByteArrayOutputStream ptrRdata = new ByteArrayOutputStream();
+        DataOutputStream ptrDos = new DataOutputStream(ptrRdata);
+        int instanceOffset = baos.size() + 2; // after rdLength short
+        byte[] instLabel = instanceName.getBytes(StandardCharsets.UTF_8);
+        if (useCompression) {
+            // Preserve dots in label if any, pointing suffix to svcTypeOffset
+            ptrDos.writeByte(instLabel.length);
+            ptrDos.write(instLabel);
+            ptrDos.writeShort(0xC000 | svcTypeOffset);
+        } else {
+            writeDnsName(ptrDos, instanceName + "." + serviceTypeFqdn);
+        }
+        ptrDos.flush();
+        byte[] ptrBytes = ptrRdata.toByteArray();
+        dos.writeShort(ptrBytes.length);
+        dos.write(ptrBytes);
+
+        // SRV record
+        if (useCompression) {
+            dos.writeShort(0xC000 | instanceOffset);
+        } else {
+            writeDnsName(dos, instanceName + "." + serviceTypeFqdn);
+        }
+        dos.writeShort(MDNSDiscovery.MDNSUtils.TYPE_SRV);
+        dos.writeShort(MDNSDiscovery.MDNSUtils.CLASS_IN);
+        dos.writeInt(120);
+        byte[] hostBytes = encodeDnsName(targetHostFqdn);
+        dos.writeShort(6 + hostBytes.length);
+        dos.writeShort(0);
+        dos.writeShort(0);
+        dos.writeShort(port);
+        int hostOffset = baos.size();
+        dos.write(hostBytes);
+
+        // TXT record
+        if (useCompression) {
+            dos.writeShort(0xC000 | instanceOffset);
+        } else {
+            writeDnsName(dos, instanceName + "." + serviceTypeFqdn);
+        }
+        dos.writeShort(MDNSDiscovery.MDNSUtils.TYPE_TXT);
+        dos.writeShort(MDNSDiscovery.MDNSUtils.CLASS_IN);
+        dos.writeInt(120);
+        ByteArrayOutputStream txtRdata = new ByteArrayOutputStream();
+        for (String entry : txtEntries) {
+            byte[] eb = entry.getBytes(StandardCharsets.UTF_8);
+            txtRdata.write(eb.length);
+            txtRdata.write(eb);
+        }
+        byte[] txtBytes = txtRdata.toByteArray();
+        dos.writeShort(txtBytes.length);
+        dos.write(txtBytes);
+
+        // Optional A record
+        if (ipv4 != null) {
+            if (useCompression) {
+                dos.writeShort(0xC000 | hostOffset);
+            } else {
+                writeDnsName(dos, targetHostFqdn);
+            }
+            dos.writeShort(MDNSDiscovery.MDNSUtils.TYPE_A);
+            dos.writeShort(MDNSDiscovery.MDNSUtils.CLASS_IN);
+            dos.writeInt(120);
+            dos.writeShort(4);
+            dos.write(ipv4);
+        }
+
+        dos.flush();
+        return baos.toByteArray();
+    }
+
     private static byte[] buildReversePtrResponsePacket(String arpaName, String targetHost) throws IOException {
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         DataOutputStream dos = new DataOutputStream(baos);
