@@ -31,18 +31,21 @@ public class FingerprintManager {
 
     public void enrichDevice(@NonNull DeviceInfo device, @NonNull NetworkInfo network) {
         if (device.getIp() != null) {
-            if (device.getIp().equals(network.getIp())) {
+            String ip = device.getIp();
+            if (ip.equals(network.getIp())) {
                 device.setIsCurrent(true);
-            } else if (device.getIp().equals(network.getGateway())) {
+            }
+            if (ip.equals(network.getGateway())) {
                 device.setIsGateway(true);
-            } else if (!network.getDns().isEmpty() && device.getIp().equals(network.getDns().get(0))) {
+            }
+            if (network.getDns() != null && network.getDns().contains(ip)) {
                 device.setIsDNS(true);
             }
         }
 
+        boolean silentNoPorts = device.getOpenPorts() == null || device.getOpenPorts().isEmpty();
         if (isLocallyAdministeredMac(device.getMac())) {
             device.addDetail("mac_type", "Private / Randomized (LAA)");
-            boolean silentNoPorts = device.getOpenPorts() == null || device.getOpenPorts().isEmpty();
             boolean mobileTtl = device.getTtl() == null || device.getTtl() <= 64;
             if (!Boolean.TRUE.equals(device.getIsGateway())
                     && !Boolean.TRUE.equals(device.getIsDNS())
@@ -52,6 +55,9 @@ public class FingerprintManager {
                 device.addDetail("device_type", "Likely Mobile / Private MAC");
             }
         }
+        if (!silentNoPorts && "Likely Mobile / Private MAC".equals(device.getExtraDetails().get("device_type"))) {
+            device.getExtraDetails().remove("device_type");
+        }
 
         if (device.getOpenPorts() != null && device.getOpenPorts().contains(62078)) {
             if (device.getVendor() == null || device.getVendor().isEmpty()) {
@@ -60,18 +66,36 @@ public class FingerprintManager {
             if (device.getOs() == null || device.getOs().getPriority() < 0) {
                 device.setOs(new DeviceInfo.PriorityValue(0, "iOS / iPadOS"));
             }
-            if (device.getExtraDetails().get("device_type") == null) {
+            String currentType = device.getExtraDetails().get("device_type");
+            if (currentType == null || "Likely Mobile / Private MAC".equals(currentType)) {
                 device.addDetail("device_type", "iPhone / iPad (lockdownd)");
             }
         }
 
-        if (device.getOs() == null || device.getOs().getPriority() < 0) {
+        String deviceType = device.getExtraDetails().get("device_type");
+        if (isDedicatedApplianceType(deviceType)) {
+            if (device.getOs() != null && device.getOs().getPriority() < 0) {
+                device.setOs(null);
+            }
+        } else if (device.getOs() == null || device.getOs().getPriority() < 0) {
             Integer ttl = device.getTtl();
             if (ttl != null && ttl > 0) {
                 String guessed = guessOsFromTtl(ttl);
                 device.setOs(new DeviceInfo.PriorityValue(-1, guessed));
             }
         }
+    }
+
+    static boolean isDedicatedApplianceType(String deviceType) {
+        if (deviceType == null || deviceType.trim().isEmpty()) return false;
+        String lower = deviceType.toLowerCase(java.util.Locale.ROOT);
+        return lower.contains("printer")
+                || lower.contains("camera")
+                || lower.contains("switch")
+                || lower.contains("ups")
+                || lower.contains("lighting")
+                || lower.contains("speaker")
+                || lower.contains("audio");
     }
 
     public static boolean isLocallyAdministeredMac(String mac) {

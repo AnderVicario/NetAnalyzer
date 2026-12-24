@@ -10,6 +10,7 @@ import java.nio.channels.SelectionKey;
 import java.nio.channels.Selector;
 import java.nio.channels.SocketChannel;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
@@ -32,7 +33,14 @@ public class NioPortScanner {
     }
 
     public List<Integer> scan(String host, CancellationToken token) {
+        return scan(host, this.ports, token);
+    }
+
+    public List<Integer> scan(String host, int[] portsToScan, CancellationToken token) {
         List<Integer> openPorts = new ArrayList<>();
+        if (portsToScan == null || portsToScan.length == 0 || (token != null && token.isCancelled())) {
+            return openPorts;
+        }
         Map<SelectionKey, Long> timestamps = new HashMap<>();
 
         try (Selector selector = Selector.open()) {
@@ -40,12 +48,12 @@ public class NioPortScanner {
             int inflight = 0;
             int index = 0;
 
-            while (index < ports.length || inflight > 0) {
-                if (token.isCancelled()) break;
+            while (index < portsToScan.length || inflight > 0) {
+                if (token != null && token.isCancelled()) break;
 
                 // Lanzar nuevas conexiones si hay hueco
-                while (index < ports.length && inflight < maxInflight && !token.isCancelled()) {
-                    int port = ports[index++];
+                while (index < portsToScan.length && inflight < maxInflight && (token == null || !token.isCancelled())) {
+                    int port = portsToScan[index++];
                     try {
                         SocketChannel ch = SocketChannel.open();
                         ch.configureBlocking(false);
@@ -105,6 +113,7 @@ public class NioPortScanner {
             }
             timestamps.clear();
         }
+        Collections.sort(openPorts);
         return openPorts;
     }
 }

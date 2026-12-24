@@ -137,4 +137,14 @@ public class NetUtilsTest {
         java.util.Arrays.sort(ips, NetUtils::compareIps);
         assertArrayEquals(expected, ips);
     }
+
+    @Test
+    public void isLikelyAirPlayDevice_detectsFromMdnsOrVendor() {
+        com.av19.netanalyzer.data.DeviceInfo denon = new com.av19.netanalyzer.data.DeviceInfo("192.168.0.15", null, "Denon", null);
+        assertTrue(NetUtils.isLikelyAirPlayDevice(denon));
+
+        com.av19.netanalyzer.data.DeviceInfo mdnsAirplay = new com.av19.netanalyzer.data.DeviceInfo("192.168.0.20", null, null, null);
+        mdnsAirplay.addDetail("mdns_services", "RAOP, AirPlay");
+        assertTrue(NetUtils.isLikelyAirPlayDevice(mdnsAirplay));
+    }
 }

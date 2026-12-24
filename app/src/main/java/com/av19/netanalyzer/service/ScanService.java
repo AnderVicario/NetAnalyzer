@@ -237,6 +237,11 @@ public class ScanService extends Service {
                 if (scanToken.isCancelled() || scanToken != cancellationToken) {
                     return;
                 }
+                // Re-enriquecer con los puertos ya verificados por TCP
+                FingerprintManager fp = FingerprintManager.getInstance();
+                for (DeviceInfo device : devices) {
+                    fp.enrichDevice(device, networkInfo);
+                }
                 // Calcular resumen (duración desde que se inició el servicio, número de dispositivos)
                 long duration = (System.currentTimeMillis() - scanStartTime) / 1000;
                 int deviceCount = devices.size();

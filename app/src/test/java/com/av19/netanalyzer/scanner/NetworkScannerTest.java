@@ -118,4 +118,17 @@ public class NetworkScannerTest {
         List<Integer> merged = NetworkScanner.mergePorts(discovered, scanned);
         assertEquals(Arrays.asList(23, 80, 443, 1256, 8080, 60006), merged);
     }
+
+    @Test
+    public void buildCandidatePorts_deduplicatesSortsAndFiltersInvalidPorts() {
+        int[] base = {443, 80, 0, 70000};
+        List<Integer> discovered = Arrays.asList(8008, 80, null, -5, 60006);
+
+        int[] candidates = NetworkScanner.buildCandidatePorts(base, discovered);
+        assertEquals(4, candidates.length);
+        assertEquals(80, candidates[0]);
+        assertEquals(443, candidates[1]);
+        assertEquals(8008, candidates[2]);
+        assertEquals(60006, candidates[3]);
+    }
 }

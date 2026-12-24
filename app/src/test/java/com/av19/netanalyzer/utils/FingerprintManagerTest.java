@@ -216,6 +216,55 @@ public class FingerprintManagerTest {
         assertEquals("iPhone / iPad (lockdownd)", device.getExtraDetails().get("device_type"));
     }
 
+    @Test
+    public void enrichDevice_marksBothGatewayAndDns_whenGatewayIsInDnsList() {
+        NetworkInfo network = createNetworkInfo("192.168.0.32", "192.168.0.1", Arrays.asList("192.168.0.26", "192.168.0.1"));
+        DeviceInfo router = new DeviceInfo("192.168.0.1", null, null, new ArrayList<>());
+
+        manager.enrichDevice(router, network);
+
+        assertTrue(router.getIsGateway());
+        assertTrue(router.getIsDNS());
+    }
+
+    @Test
+    public void enrichDevice_reEnrichAfterPortScan_clearsLikelyMobileAndDetectsLockdownd() {
+        NetworkInfo network = createNetworkInfo("192.168.0.32", "192.168.0.1", List.of("192.168.0.1"));
+        DeviceInfo device = new DeviceInfo("192.168.0.50", "DA:A1:19:4F:8C:12", null, new ArrayList<>());
+        device.setTtl(64);
+        manager.enrichDevice(device, network);
+        assertEquals("Likely Mobile / Private MAC", device.getExtraDetails().get("device_type"));
+
+        // Port scan later finds 62078
+        device.setOpenPorts(List.of(62078));
+        manager.enrichDevice(device, network);
+        assertEquals("iPhone / iPad (lockdownd)", device.getExtraDetails().get("device_type"));
+        assertEquals("Apple", device.getVendor());
+
+        // Non-Apple host with open port clears Likely Mobile tag
+        DeviceInfo server = new DeviceInfo("192.168.0.51", "02:42:AC:10:00:05", null, new ArrayList<>());
+        server.setTtl(64);
+        manager.enrichDevice(server, network);
+        assertEquals("Likely Mobile / Private MAC", server.getExtraDetails().get("device_type"));
+        server.setOpenPorts(Arrays.asList(22, 80));
+        manager.enrichDevice(server, network);
+        assertNull(server.getExtraDetails().get("device_type"));
+    }
+
+    @Test
+    public void enrichDevice_clearsGenericTtlOs_forDedicatedApplianceTypes() {
+        NetworkInfo network = createNetworkInfo("192.168.0.32", "192.168.0.1", List.of("192.168.0.1"));
+        DeviceInfo printer = new DeviceInfo("192.168.0.223", null, null, new ArrayList<>());
+        printer.setTtl(64);
+        manager.enrichDevice(printer, network);
+        assertNotNull(printer.getOs());
+        assertEquals(-1, printer.getOs().getPriority());
+
+        printer.addDetail("device_type", "Printer (mDNS)");
+        manager.enrichDevice(printer, network);
+        assertNull(printer.getOs());
+    }
+
     // ==================== Helper ====================
     private NetworkInfo createNetworkInfo(String myIp, String gateway, List<String> dns) {
         // Constructor: ip, netmask, prefix, networkAddress, gateway, dns, connectionType,

@@ -4,6 +4,8 @@ import android.annotation.SuppressLint;
 import android.content.Context;
 import android.util.Log;
 
+import com.av19.netanalyzer.data.DeviceInfo;
+
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
@@ -11,12 +13,22 @@ import java.io.InputStreamReader;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class NetUtils {
     private static final Map<String, CacheEntry> cache = new HashMap<>();
+    private static final Map<Integer, String> LAN_PORT_FALLBACKS = new HashMap<>();
+
+    static {
+        LAN_PORT_FALLBACKS.put(1990, "UPNP");
+        LAN_PORT_FALLBACKS.put(5357, "WSDAPI");
+        LAN_PORT_FALLBACKS.put(8008, "CHROMECAST");
+        LAN_PORT_FALLBACKS.put(60006, "UPNP-HEOS");
+        LAN_PORT_FALLBACKS.put(62078, "LOCKDOWND");
+    }
 
     public static int ipToInt(String ip) {
         String[] parts = ip.split("\\.");
@@ -56,7 +68,44 @@ public class NetUtils {
 
     public static String getPortServiceName(Context context, String fileName, int port) {
         CacheEntry entry = loadIfNeeded(context, fileName);
-        return entry.serviceNames.get(port);
+        String name = entry.serviceNames.get(port);
+        if (name == null || "UNKNOWN".equalsIgnoreCase(name)) {
+            return null;
+        }
+        return name;
+    }
+
+    public static String getPortServiceName(Context context, String fileName, int port, DeviceInfo device) {
+        if (port == 7000 && isLikelyAirPlayDevice(device)) {
+            return "AIRPLAY";
+        }
+        String fromAsset = getPortServiceName(context, fileName, port);
+        if (fromAsset != null && !(port == 8008 && "HTTP".equalsIgnoreCase(fromAsset))) {
+            return fromAsset;
+        }
+        String lanFallback = LAN_PORT_FALLBACKS.get(port);
+        if (lanFallback != null) {
+            return lanFallback;
+        }
+        return fromAsset;
+    }
+
+    static boolean isLikelyAirPlayDevice(DeviceInfo device) {
+        if (device == null) return false;
+        if (device.getExtraDetails() != null) {
+            String mdns = device.getExtraDetails().get("mdns_services");
+            if (mdns != null) {
+                String lower = mdns.toLowerCase(Locale.ROOT);
+                if (lower.contains("airplay") || lower.contains("raop")) {
+                    return true;
+                }
+            }
+        }
+        if (device.getVendor() != null) {
+            String v = device.getVendor().toLowerCase(Locale.ROOT);
+            return v.contains("apple") || v.contains("denon") || v.contains("sonos") || v.contains("marantz");
+        }
+        return false;
     }
 
     private static synchronized CacheEntry loadIfNeeded(Context context, String fileName) {

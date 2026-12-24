@@ -102,7 +102,10 @@ public class NetworkScanner {
                 // Procesar dispositivos devueltos por el método (por si no se reportaron individualmente)
                 if (!token.isCancelled()) {
                     for (DeviceInfo d : result) {
-                        deviceList.addOrUpdate(d);
+                        DeviceInfo merged = deviceList.addOrUpdate(d);
+                        if (callback != null) {
+                            callback.onDeviceFound(merged);
+                        }
                     }
                     if (callback != null) {
                         callback.onDiscoveryProgress(method.getName(), 100);
@@ -134,8 +137,9 @@ public class NetworkScanner {
                     return;
                 }
                 try {
-                    List<Integer> openPorts = portScanner.scan(device.getIp(), token);
-                    device.setOpenPorts(mergePorts(device.getOpenPorts(), openPorts));
+                    int[] targetPorts = buildCandidatePorts(this.ports, device.getOpenPorts());
+                    List<Integer> openPorts = portScanner.scan(device.getIp(), targetPorts, token);
+                    device.setOpenPorts(openPorts);
                 } catch (Exception e) {
                     Log.e(TAG, "Error scanning ports for " + device.getIp(), e);
                 } finally {
@@ -160,6 +164,26 @@ public class NetworkScanner {
             Thread.currentThread().interrupt();
             callback.onCancelled();
         }
+    }
+
+    static int[] buildCandidatePorts(int[] basePorts, List<Integer> discoveredPorts) {
+        Set<Integer> merged = new TreeSet<>();
+        if (basePorts != null) {
+            for (int p : basePorts) {
+                if (p > 0 && p <= 65535) merged.add(p);
+            }
+        }
+        if (discoveredPorts != null) {
+            for (Integer p : discoveredPorts) {
+                if (p != null && p > 0 && p <= 65535) merged.add(p);
+            }
+        }
+        int[] result = new int[merged.size()];
+        int i = 0;
+        for (int p : merged) {
+            result[i++] = p;
+        }
+        return result;
     }
 
     static List<Integer> mergePorts(List<Integer> existingPorts, List<Integer> scannedPorts) {
