@@ -107,6 +107,7 @@ public class ARPDiscovery implements DiscoveryMethod {
                 String vendor = NetApiClient.getMacVendorSync(mac);
                 if (token != null && token.isCancelled()) break;
                 DeviceInfo device = new DeviceInfo(ip, mac, vendor, null);
+                device.setMac(mac, 3);
                 devices.add(device);
                 if (callback != null) callback.onDeviceFound(device);
                 int progress = 50 + (int) ((++count * 50.0) / totalArp);

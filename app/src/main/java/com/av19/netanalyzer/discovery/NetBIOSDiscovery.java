@@ -213,11 +213,11 @@ public class NetBIOSDiscovery implements DiscoveryMethod {
     static DeviceInfo createDeviceInfo(String ip, NetBIOSResult result, boolean includeWorkgroup) {
         String validMac = isValidMac(result.mac) ? result.mac : null;
         DeviceInfo device = new DeviceInfo(ip, validMac, null, null);
+        if (validMac != null) {
+            device.setMac(validMac, 3);
+        }
         if (result.hostname != null && !result.hostname.isEmpty()) {
             device.setHostname(new DeviceInfo.PriorityValue(1, result.hostname));
-        }
-        if (validMac != null) {
-            device.addDetail("mac", validMac);
         }
         if (includeWorkgroup && result.workgroup != null && !result.workgroup.isEmpty()) {
             device.addDetail("NETBIOS_WORKGROUP", result.workgroup);

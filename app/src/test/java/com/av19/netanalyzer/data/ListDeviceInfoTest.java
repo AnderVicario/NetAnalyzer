@@ -144,6 +144,34 @@ public class ListDeviceInfoTest {
         assertEquals("Denon", listDeviceInfo.getDevices().get(0).getVendor());
     }
 
+    @Test
+    public void merge_mac_higherPriorityOverridesLowerPriority() {
+        DeviceInfo ssdpGuess = new DeviceInfo("192.168.0.15", null, null, new ArrayList<>());
+        ssdpGuess.setMac("00:06:78:A9:D2:00", 0);
+
+        DeviceInfo mdnsRaop = new DeviceInfo("192.168.0.15", null, null, new ArrayList<>());
+        mdnsRaop.setMac("00:06:78:A9:D2:02", 2);
+
+        listDeviceInfo.addOrUpdate(ssdpGuess);
+        listDeviceInfo.addOrUpdate(mdnsRaop);
+
+        assertEquals("00:06:78:A9:D2:02", listDeviceInfo.getDevices().get(0).getMac());
+        assertEquals(2, listDeviceInfo.getDevices().get(0).getMacPriority());
+
+        // Lower priority later must not overwrite higher priority
+        DeviceInfo lateSsdp = new DeviceInfo("192.168.0.15", null, null, new ArrayList<>());
+        lateSsdp.setMac("00:06:78:A9:D2:00", 1);
+        listDeviceInfo.addOrUpdate(lateSsdp);
+        assertEquals("00:06:78:A9:D2:02", listDeviceInfo.getDevices().get(0).getMac());
+
+        // Layer-2 / NetBIOS (priority 3) overrides mDNS (priority 2)
+        DeviceInfo netbios = new DeviceInfo("192.168.0.15", null, null, new ArrayList<>());
+        netbios.setMac("00:06:78:A9:D2:03", 3);
+        listDeviceInfo.addOrUpdate(netbios);
+        assertEquals("00:06:78:A9:D2:03", listDeviceInfo.getDevices().get(0).getMac());
+        assertEquals(3, listDeviceInfo.getDevices().get(0).getMacPriority());
+    }
+
     // ==================== merge – OS (prioridad) ====================
     @Test
     public void merge_os_higherPriorityWins() {

@@ -72,7 +72,8 @@ public class NetBIOSDiscoveryTest {
         assertEquals("WORKSTATION-01", withWg.getHostname().getValue());
         assertEquals(1, withWg.getHostname().getPriority());
         assertEquals("02:42:AC:10:00:01", withWg.getMac());
-        assertEquals("02:42:AC:10:00:01", withWg.getExtraDetails().get("mac"));
+        assertEquals(3, withWg.getMacPriority());
+        assertNull(withWg.getExtraDetails().get("mac"));
         assertEquals("WORKGROUP", withWg.getExtraDetails().get("NETBIOS_WORKGROUP"));
 
         DeviceInfo withoutWg = NetBIOSDiscovery.createDeviceInfo("192.168.0.221", parsed, false);

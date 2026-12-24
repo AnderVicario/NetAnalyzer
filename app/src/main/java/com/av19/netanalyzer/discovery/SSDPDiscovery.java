@@ -130,6 +130,8 @@ public class SSDPDiscovery implements DiscoveryMethod {
         Map<String, DeviceInfo> deviceMap = new ConcurrentHashMap<>();
         Map<String, SSDPParser.RawSsdpData> rawDataMap = new ConcurrentHashMap<>();
         Map<String, Map<String, Set<String>>> locationToStsMap = new ConcurrentHashMap<>();
+        Map<String, Map<String, Set<String>>> locationToUsnsMap = new ConcurrentHashMap<>();
+        Map<String, Map<String, Set<String>>> locationToServersMap = new ConcurrentHashMap<>();
 
         MulticastSocket socket = null;
         Runnable closeSocketListener = null;
@@ -219,6 +221,8 @@ public class SSDPDiscovery implements DiscoveryMethod {
                         deviceMap.put(sourceIp, device);
                         rawDataMap.put(sourceIp, new SSDPParser.RawSsdpData(sourceIp));
                         locationToStsMap.put(sourceIp, new ConcurrentHashMap<>());
+                        locationToUsnsMap.put(sourceIp, new ConcurrentHashMap<>());
+                        locationToServersMap.put(sourceIp, new ConcurrentHashMap<>());
                         isNew = true;
                     }
 
@@ -234,6 +238,16 @@ public class SSDPDiscovery implements DiscoveryMethod {
                         locationToStsMap.get(sourceIp)
                                 .computeIfAbsent(location, k -> ConcurrentHashMap.newKeySet())
                                 .add(st);
+                    }
+                    if (location != null && usn != null) {
+                        locationToUsnsMap.get(sourceIp)
+                                .computeIfAbsent(location, k -> ConcurrentHashMap.newKeySet())
+                                .add(usn);
+                    }
+                    if (location != null && server != null) {
+                        locationToServersMap.get(sourceIp)
+                                .computeIfAbsent(location, k -> ConcurrentHashMap.newKeySet())
+                                .add(server);
                     }
 
                     if (server != null) device.addDetail("SERVER", server);
@@ -322,6 +336,27 @@ public class SSDPDiscovery implements DiscoveryMethod {
                     SSDPParser.ParsedDevice parsed = SSDPParser.parse(raw);
                     applyParsedDevice(device, parsed);
 
+                    // Alinear LOCATION, ST, USN y SERVER con la ubicación prioritaria
+                    if (!prioritizedLocations.isEmpty()) {
+                        String primaryLoc = prioritizedLocations.get(0);
+                        device.addDetail("LOCATION", primaryLoc);
+
+                        Set<String> locSts = locToSts != null ? locToSts.get(primaryLoc) : null;
+                        String chosenSt = pickPrimarySt(locSts);
+                        if (chosenSt != null) device.addDetail("ST", chosenSt);
+
+                        Map<String, Set<String>> usnMap = locationToUsnsMap.get(ip);
+                        Set<String> locUsns = usnMap != null ? usnMap.get(primaryLoc) : null;
+                        String chosenUsn = pickPrimaryUsn(locUsns, parsed.udn);
+                        if (chosenUsn != null) device.addDetail("USN", chosenUsn);
+
+                        Map<String, Set<String>> srvMap = locationToServersMap.get(ip);
+                        Set<String> locServers = srvMap != null ? srvMap.get(primaryLoc) : null;
+                        if (locServers != null && !locServers.isEmpty()) {
+                            device.addDetail("SERVER", locServers.iterator().next());
+                        }
+                    }
+
                     Log.i(TAG, "Parsed device " + ip + " locally: hostname="
                             + (device.getHostname() != null ? device.getHostname().getValue() : null)
                             + ", vendor=" + device.getVendor()
@@ -375,8 +410,8 @@ public class SSDPDiscovery implements DiscoveryMethod {
     static void applyParsedDevice(DeviceInfo device, SSDPParser.ParsedDevice parsed) {
         if (device == null || parsed == null) return;
 
-        if (isBlank(device.getMac()) && !isBlank(parsed.mac)) {
-            device.setMac(parsed.mac);
+        if (!isBlank(parsed.mac) && (isBlank(device.getMac()) || parsed.macPriority > device.getMacPriority())) {
+            device.setMac(parsed.mac, parsed.macPriority);
         }
 
         if (!isBlank(parsed.manufacturer)
@@ -583,6 +618,7 @@ public class SSDPDiscovery implements DiscoveryMethod {
                 ? new ArrayList<>(src.getOpenPorts())
                 : new ArrayList<>();
         DeviceInfo copy = new DeviceInfo(src.getIp(), src.getMac(), src.getVendor(), portsCopy);
+        copy.setMac(src.getMac(), src.getMacPriority());
         copy.setVendor(src.getVendor(), src.getVendorPriority());
         copy.setIsCurrent(src.getIsCurrent());
         copy.setIsGateway(src.getIsGateway());
@@ -603,6 +639,34 @@ public class SSDPDiscovery implements DiscoveryMethod {
             }
         }
         return copy;
+    }
+
+    private static String pickPrimarySt(Set<String> sts) {
+        if (sts == null || sts.isEmpty()) return null;
+        String fallback = null;
+        for (String st : sts) {
+            if (isBlank(st)) continue;
+            if ("upnp:rootdevice".equalsIgnoreCase(st)) return st;
+            if (fallback == null) fallback = st;
+        }
+        return fallback;
+    }
+
+    private static String pickPrimaryUsn(Set<String> usns, String udn) {
+        if (usns == null || usns.isEmpty()) return null;
+        String matchingUdn = null;
+        String fallback = null;
+        for (String usn : usns) {
+            if (isBlank(usn)) continue;
+            if (fallback == null) fallback = usn;
+            if (!isBlank(udn) && usn.toLowerCase(java.util.Locale.ROOT).startsWith(udn.toLowerCase(java.util.Locale.ROOT))) {
+                if (usn.toLowerCase(java.util.Locale.ROOT).contains("upnp:rootdevice")) {
+                    return usn;
+                }
+                if (matchingUdn == null) matchingUdn = usn;
+            }
+        }
+        return matchingUdn != null ? matchingUdn : fallback;
     }
 
     private static boolean isBlank(String s) {

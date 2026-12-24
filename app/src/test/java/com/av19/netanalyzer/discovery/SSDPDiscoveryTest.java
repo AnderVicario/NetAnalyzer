@@ -446,6 +446,38 @@ public class SSDPDiscoveryTest {
     }
 
     @Test
+    public void parse_deduplicatesServiceWithAndWithoutPort_andPrefersLocationPortOverImplicitUrlBase() {
+        String xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+                + "<root xmlns=\"urn:schemas-upnp-org:device-1-0\">"
+                + "  <URLBase>http://192.168.0.225/</URLBase>"
+                + "  <device>"
+                + "    <deviceType>urn:schemas-upnp-org:device:MediaServer:1</deviceType>"
+                + "    <friendlyName>SYNOLOGY-NAS</friendlyName>"
+                + "    <manufacturer>Synology</manufacturer>"
+                + "    <modelName>DS920+</modelName>"
+                + "    <serviceList>"
+                + "      <service>"
+                + "        <serviceType>urn:schemas-upnp-org:service:ContentDirectory:1</serviceType>"
+                + "        <controlURL>/ContentDirectory/control</controlURL>"
+                + "      </service>"
+                + "    </serviceList>"
+                + "  </device>"
+                + "</root>";
+
+        SSDPParser.RawSsdpData raw = new SSDPParser.RawSsdpData("192.168.0.225");
+        raw.locations.add("http://192.168.0.225:5000/description.xml");
+        raw.sts.add("urn:schemas-upnp-org:service:ContentDirectory:1");
+        raw.usns.add("uuid:abc::urn:schemas-upnp-org:service:ContentDirectory:1");
+        raw.xmlDocuments.add(new SSDPParser.XmlDocumentEntry("http://192.168.0.225:5000/description.xml", xml));
+
+        SSDPParser.ParsedDevice parsed = SSDPParser.parse(raw);
+        assertEquals(1, parsed.services.size());
+        assertEquals("ContentDirectory", parsed.services.get(0).name);
+        assertEquals(Integer.valueOf(5000), parsed.services.get(0).port);
+        assertEquals("ContentDirectory v1 (:5000)", SSDPParser.formatServicesSummary(parsed.services, 8));
+    }
+
+    @Test
     public void discover_withCancelledToken_returnsEmptyListImmediately() {
         SSDPDiscovery discovery = new SSDPDiscovery(5000, 1500, 3000, 50);
         CancellationToken token = new CancellationToken();

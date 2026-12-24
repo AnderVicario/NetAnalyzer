@@ -636,9 +636,9 @@ public final class MDNSParser {
             }
         }
 
-        // MAC
-        if (isBlank(device.getMac()) && notBlank(info.mac)) {
-            device.setMac(info.mac);
+        // MAC (priority 2: mDNS service prefix/TXT overrides lower-priority SSDP guesses)
+        if (notBlank(info.mac) && (isBlank(device.getMac()) || device.getMacPriority() < 2)) {
+            device.setMac(info.mac, 2);
         }
 
         // Port (unique sorted)

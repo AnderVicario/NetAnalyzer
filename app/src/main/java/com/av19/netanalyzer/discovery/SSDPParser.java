@@ -203,6 +203,7 @@ public final class SSDPParser {
         public String serialNumber;
         public String udn;
         public String mac;
+        public int macPriority;
         public String os;
         public String deviceType;
         public String presentationUrl;
@@ -231,6 +232,7 @@ public final class SSDPParser {
         String serialNumber;
         String udn;
         String mac;
+        int macPriority;
         String deviceType;
         String presentationUrl;
         String urlBase;
@@ -458,16 +460,18 @@ public final class SSDPParser {
             }
         }
 
-        // 3. MAC candidate #1: WAKEUP header (highest priority)
+        // 3. MAC candidate #1: WAKEUP header (highest SSDP priority = 1)
         String wakeupMac = extractMacFromWakeups(raw.wakeups);
         if (wakeupMac != null) {
             result.mac = wakeupMac;
+            result.macPriority = 1;
         }
 
         String xmlMac = null;
+        int xmlMacPriority = 0;
         String serialMac = null;
         List<String> deviceTypeCandidates = new ArrayList<>();
-        Set<String> serviceKeys = new LinkedHashSet<>();
+        Map<String, Integer> serviceIndexByKey = new LinkedHashMap<>();
 
         // 4. Parse and merge each XML document
         for (XmlDocumentEntry entry : raw.xmlDocuments) {
@@ -523,8 +527,9 @@ public final class SSDPParser {
             if (serialMac == null && serial != null && SEPARATED_MAC_PATTERN.matcher(serial).matches()) {
                 serialMac = normalizeMac(serial);
             }
-            if (xmlMac == null && xr.mac != null) {
+            if (xr.mac != null && (xmlMac == null || xr.macPriority > xmlMacPriority)) {
                 xmlMac = xr.mac;
+                xmlMacPriority = xr.macPriority;
             }
             String udn = normalizeUdn(xr.udn);
             if (udn != null && result.udn == null) {
@@ -543,9 +548,9 @@ public final class SSDPParser {
                 result.portDescriptions.putIfAbsent(pe.getKey(), pe.getValue());
             }
 
-            // Merge services (deduplicated by name + port)
+            // Merge services (deduplicated by name + version, enriching null-port entries)
             for (ParsedService svc : xr.services) {
-                addServiceIfUnique(result.services, serviceKeys, svc);
+                addServiceIfUnique(result.services, serviceIndexByKey, svc);
             }
         }
 
@@ -570,7 +575,7 @@ public final class SSDPParser {
             if (st == null) continue;
             ParsedService svc = parseServiceFromUrn(st, null);
             if (svc != null) {
-                addServiceIfUnique(result.services, serviceKeys, svc);
+                addServiceIfUnique(result.services, serviceIndexByKey, svc);
             }
             deviceTypeCandidates.add(st.trim());
         }
@@ -581,18 +586,20 @@ public final class SSDPParser {
                 String tail = usn.substring(sep + 2).trim();
                 ParsedService svc = parseServiceFromUrn(tail, null);
                 if (svc != null) {
-                    addServiceIfUnique(result.services, serviceKeys, svc);
+                    addServiceIfUnique(result.services, serviceIndexByKey, svc);
                 }
                 deviceTypeCandidates.add(tail);
             }
         }
 
-        // 7. MAC priority resolution: WAKEUP > XML tag > colon/hyphen serialNumber > UUID v1 unicast
-        if (result.mac == null && xmlMac != null) {
+        // 7. MAC priority resolution: WAKEUP (1) > root XML tag (1) > extension/serial/UUID (0)
+        if (xmlMac != null && (result.mac == null || xmlMacPriority > result.macPriority)) {
             result.mac = xmlMac;
+            result.macPriority = xmlMacPriority;
         }
         if (result.mac == null && serialMac != null) {
             result.mac = serialMac;
+            result.macPriority = 0;
         }
         if (result.mac == null) {
             String uuidMac = extractMacFromUuid(result.udn);
@@ -604,6 +611,7 @@ public final class SSDPParser {
             }
             if (uuidMac != null) {
                 result.mac = uuidMac;
+                result.macPriority = 0;
             }
         }
 
@@ -728,8 +736,10 @@ public final class SSDPParser {
                 addLocalUrlPort(xr.presentationUrl, deviceIp, locationHost, xr.ports);
             }
 
-            // Collect services from root <device> and nested <deviceList>/<device> recursively
-            String effectiveBase = notBlank(xr.urlBase) ? xr.urlBase : locationUrl;
+            // Prefer URLBase only if it specifies an explicit port, or locationUrl has none
+            String effectiveBase = (notBlank(xr.urlBase) && (hasExplicitPort(xr.urlBase) || !hasExplicitPort(locationUrl)))
+                    ? xr.urlBase
+                    : locationUrl;
             collectServicesRecursive(rootDevice, effectiveBase, deviceIp, locationHost, xr);
         }
 
@@ -796,6 +806,13 @@ public final class SSDPParser {
                     if (xr.presentationUrl == null) xr.presentationUrl = text;
                     break;
                 default:
+                    if (xr.mac == null && isMacTagName(name)) {
+                        String mac = normalizeMac(text);
+                        if (mac != null) {
+                            xr.mac = mac;
+                            xr.macPriority = 1;
+                        }
+                    }
                     break;
             }
         }
@@ -918,6 +935,7 @@ public final class SSDPParser {
                     String mac = normalizeMac(text);
                     if (mac != null) {
                         xr.mac = mac;
+                        xr.macPriority = 0;
                     }
                 }
 
@@ -926,6 +944,7 @@ public final class SSDPParser {
                     Matcher m = EXPLICIT_MAC_KV_PATTERN.matcher(text);
                     if (m.find()) {
                         xr.mac = normalizeMac(m.group(1));
+                        xr.macPriority = 0;
                     }
                 }
 
@@ -1262,6 +1281,15 @@ public final class SSDPParser {
 
     // ==================== URL & PORT HELPERS ====================
 
+    private static boolean hasExplicitPort(String url) {
+        if (!notBlank(url)) return false;
+        try {
+            return URI.create(url.trim()).getPort() > 0;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     public static Integer extractPortFromUrl(String url) {
         if (!notBlank(url)) return null;
         try {
@@ -1336,10 +1364,18 @@ public final class SSDPParser {
         return new ParsedService(name, notBlank(version) ? version : null, port, null);
     }
 
-    private static void addServiceIfUnique(List<ParsedService> list, Set<String> keys, ParsedService svc) {
-        String key = svc.name.toLowerCase(Locale.ROOT) + "|" + (svc.port != null ? svc.port : "");
-        if (keys.add(key)) {
+    private static void addServiceIfUnique(List<ParsedService> list, Map<String, Integer> indexByKey, ParsedService svc) {
+        String ver = svc.version != null ? svc.version.toLowerCase(Locale.ROOT) : "";
+        String key = svc.name.toLowerCase(Locale.ROOT) + "|" + ver;
+        Integer existingIdx = indexByKey.get(key);
+        if (existingIdx == null) {
+            indexByKey.put(key, list.size());
             list.add(svc);
+        } else {
+            ParsedService existing = list.get(existingIdx);
+            if (existing.port == null && svc.port != null) {
+                list.set(existingIdx, svc);
+            }
         }
     }
 

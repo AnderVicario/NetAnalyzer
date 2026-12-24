@@ -33,9 +33,10 @@ public class ListDeviceInfo {
         if (newDevice.getHostname() != null && (existing.getHostname() == null || newDevice.getHostname().getPriority() > existing.getHostname().getPriority())) {
             existing.setHostname(newDevice.getHostname());
         }
-        // MAC
-        if (isEmpty(existing.getMac()) && !isEmpty(newDevice.getMac())) {
-            existing.setMac(newDevice.getMac());
+        // MAC (por prioridad: ARP/NetBIOS > mDNS/WSD > SSDP WAKEUP/root > SSDP UUID/serial)
+        if (!isEmpty(newDevice.getMac())
+                && (isEmpty(existing.getMac()) || newDevice.getMacPriority() > existing.getMacPriority())) {
+            existing.setMac(newDevice.getMac(), newDevice.getMacPriority());
         }
         // Vendor (por prioridad: verdad objetiva SSDP/SNMP/WSD > inferencia mDNS)
         if (!isEmpty(newDevice.getVendor())

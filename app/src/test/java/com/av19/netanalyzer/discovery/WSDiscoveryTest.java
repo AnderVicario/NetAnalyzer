@@ -211,6 +211,15 @@ public class WSDiscoveryTest {
     }
 
     @Test
+    public void decodeScopesString_decodesUrlEncodedSpaces() {
+        String raw = "onvif://www.onvif.org/name/Front%20Door%20Cam urn:printer/model/HP%20LaserJet%20Pro%20M404dn";
+        assertEquals(
+                "onvif://www.onvif.org/name/Front Door Cam urn:printer/model/HP LaserJet Pro M404dn",
+                WSDiscovery.decodeScopesString(raw)
+        );
+    }
+
+    @Test
     public void discover_withCancelledToken_returnsEmptyListImmediately() {
         WSDiscovery discovery = new WSDiscovery(5000, 1000);
         CancellationToken token = new CancellationToken();

@@ -11,6 +11,7 @@ public class DeviceInfo {
     private Boolean isGateway;
     private Boolean isDNS;
     private String mac;
+    private int macPriority = 0;
     private String vendor;
     private int vendorPriority = 0;
     private PriorityValue os;
@@ -76,8 +77,17 @@ public class DeviceInfo {
         return mac;
     }
 
+    public int getMacPriority() {
+        return macPriority;
+    }
+
     public void setMac(String mac) {
         this.mac = mac;
+    }
+
+    public void setMac(String mac, int priority) {
+        this.mac = mac;
+        this.macPriority = priority;
     }
 
     public String getVendor() {

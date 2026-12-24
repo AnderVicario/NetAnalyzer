@@ -317,7 +317,7 @@ public class WSDiscovery implements DiscoveryMethod {
             device.addDetail("WSD_TYPES", match.types);
         }
         if (isNotEmpty(match.scopes)) {
-            device.addDetail("WSD_SCOPES", match.scopes);
+            device.addDetail("WSD_SCOPES", decodeScopesString(match.scopes));
         }
         if (isNotEmpty(match.xAddrs)) {
             device.addDetail("WSD_XADDRS", match.xAddrs);
@@ -461,10 +461,10 @@ public class WSDiscovery implements DiscoveryMethod {
         }
 
         String macVal = extractScopeValue(scope, lower, "/mac/");
-        if (isNotEmpty(macVal) && !isNotEmpty(device.getMac())) {
+        if (isNotEmpty(macVal) && (!isNotEmpty(device.getMac()) || device.getMacPriority() < 2)) {
             String normalizedMac = normalizeMac(macVal);
             if (normalizedMac != null) {
-                device.setMac(normalizedMac);
+                device.setMac(normalizedMac, 2);
             }
         }
     }
@@ -479,6 +479,19 @@ public class WSDiscovery implements DiscoveryMethod {
             return null;
         }
         return safeUrlDecode(raw);
+    }
+
+    static String decodeScopesString(String rawScopes) {
+        if (!isNotEmpty(rawScopes)) {
+            return rawScopes;
+        }
+        String[] tokens = rawScopes.trim().split("\\s+");
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < tokens.length; i++) {
+            if (i > 0) sb.append(' ');
+            sb.append(safeUrlDecode(tokens[i]));
+        }
+        return sb.toString();
     }
 
     private static String safeUrlDecode(String value) {
