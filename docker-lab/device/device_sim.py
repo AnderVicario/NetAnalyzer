@@ -73,6 +73,7 @@ def mac_to_bytes(mac):
 
 def build_upnp_description_xml(ip, hostname, ssdp_profile, device_uuid):
     if ssdp_profile == "smart-tv":
+        upnp_port = 8008
         device_type = "urn:schemas-upnp-org:device:MediaRenderer:1"
         friendly_name = "LivingRoom TV"
         manufacturer = "Sony"
@@ -97,6 +98,7 @@ def build_upnp_description_xml(ip, hostname, ssdp_profile, device_uuid):
             '    </serviceList>\n'
         )
     else:
+        upnp_port = 5000
         device_type = "urn:schemas-upnp-org:device:MediaServer:1"
         friendly_name = "SYNOLOGY-NAS"
         manufacturer = "Synology"
@@ -118,7 +120,7 @@ def build_upnp_description_xml(ip, hostname, ssdp_profile, device_uuid):
         '<?xml version="1.0" encoding="UTF-8"?>\n'
         '<root xmlns="urn:schemas-upnp-org:device-1-0">\n'
         '  <specVersion><major>1</major><minor>0</minor></specVersion>\n'
-        f'  <URLBase>http://{ip}/</URLBase>\n'
+        f'  <URLBase>http://{ip}:{upnp_port}/</URLBase>\n'
         '  <device>\n'
         f'    <deviceType>{device_type}</deviceType>\n'
         f'    <friendlyName>{friendly_name}</friendlyName>\n'
@@ -126,7 +128,7 @@ def build_upnp_description_xml(ip, hostname, ssdp_profile, device_uuid):
         f'    <modelName>{model_name}</modelName>\n'
         f'    <serialNumber>{serial}</serialNumber>\n'
         f'    <UDN>uuid:{device_uuid}</UDN>\n'
-        f'    <presentationURL>http://{ip}/</presentationURL>\n'
+        f'    <presentationURL>http://{ip}:{upnp_port}/</presentationURL>\n'
         f'{services_xml}'
         '  </device>\n'
         '</root>\n'
