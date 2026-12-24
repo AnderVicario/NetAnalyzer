@@ -94,6 +94,10 @@ android {
             assets.srcDir(layout.buildDirectory.dir("generated/labAssets"))
         }
     }
+
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
 }
 
 val syncLabBenchmarkAssets by tasks.registering(Sync::class) {
