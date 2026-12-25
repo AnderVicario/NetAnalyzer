@@ -33,7 +33,7 @@ import javax.net.ssl.X509TrustManager;
 public class HttpHeadersProbe implements PortProbe {
 
     public static final String PROBE_ID = "http-headers";
-    private static final int DEFAULT_CONNECT_TIMEOUT_MS = 2500;
+    private static final int DEFAULT_CONNECT_TIMEOUT_MS = 4000;
     private static final int DEFAULT_READ_TIMEOUT_MS = 2500;
     private static final int MAX_HEADER_LINES = 128;
     private static final int MAX_HEADER_BYTES = 16 * 1024;

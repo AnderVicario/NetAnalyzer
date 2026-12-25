@@ -24,7 +24,7 @@ import java.util.regex.Pattern;
 public class SshAuthMethodsProbe implements PortProbe {
 
     public static final String PROBE_ID = "ssh-auth-methods";
-    private static final int DEFAULT_CONNECT_TIMEOUT_MS = 3000;
+    private static final int DEFAULT_CONNECT_TIMEOUT_MS = 4000;
     private static final int DEFAULT_READ_TIMEOUT_MS = 3000;
     private static final int RANDOM_USERNAME_LENGTH = 5;
     private static final String LOG_AUTH_PREFIX = "Authentications that can continue:";

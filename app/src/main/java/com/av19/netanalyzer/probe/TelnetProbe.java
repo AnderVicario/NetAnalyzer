@@ -27,7 +27,7 @@ public class TelnetProbe implements PortProbe {
 
     public static final String PROBE_ID = "telnet-banner";
 
-    private static final int DEFAULT_CONNECT_TIMEOUT_MS = 2500;
+    private static final int DEFAULT_CONNECT_TIMEOUT_MS = 4000;
     private static final int DEFAULT_READ_TIMEOUT_MS = 800;
     private static final int DEFAULT_IDLE_READ_TIMEOUT_MS = 350;
     private static final int NUDGE_TIMEOUT_MS = 450;
