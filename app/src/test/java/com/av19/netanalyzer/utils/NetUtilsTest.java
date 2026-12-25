@@ -147,4 +147,24 @@ public class NetUtilsTest {
         mdnsAirplay.addDetail("mdns_services", "RAOP, AirPlay");
         assertTrue(NetUtils.isLikelyAirPlayDevice(mdnsAirplay));
     }
+
+    // ==================== parsePortDescriptions ====================
+    @Test
+    public void parsePortDescriptions_handlesSingleMultipleDedupeAndEmpty() {
+        assertEquals(
+                java.util.Collections.singletonList("World Wide Web HTTP"),
+                NetUtils.parsePortDescriptions("World Wide Web HTTP")
+        );
+        assertEquals(
+                java.util.Arrays.asList("http-alt", "Common HTTP proxy/second web server port", "HTTP Alternate (see port 80)"),
+                NetUtils.parsePortDescriptions("http-alt | Common HTTP proxy/second web server port | HTTP Alternate (see port 80)")
+        );
+        assertEquals(
+                java.util.Arrays.asList("IPP", "Internet Printing Protocol"),
+                NetUtils.parsePortDescriptions("IPP | ipp |  | Internet Printing Protocol | ")
+        );
+        assertTrue(NetUtils.parsePortDescriptions(null).isEmpty());
+        assertTrue(NetUtils.parsePortDescriptions("   ").isEmpty());
+        assertTrue(NetUtils.parsePortDescriptions(" | | ").isEmpty());
+    }
 }
