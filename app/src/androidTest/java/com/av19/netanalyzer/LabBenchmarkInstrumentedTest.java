@@ -78,6 +78,7 @@ public class LabBenchmarkInstrumentedTest {
         }
         assertTrue("Requested profile not found: " + requestedProfile, !selectedProfiles.isEmpty());
 
+        grantRuntimePermissions(targetContext);
         launchMainActivity(targetContext);
         Thread.sleep(1500);
 
@@ -334,6 +335,25 @@ public class LabBenchmarkInstrumentedTest {
                 removeLatch.countDown();
             });
             removeLatch.await(5, TimeUnit.SECONDS);
+        }
+    }
+
+    private void grantRuntimePermissions(Context targetContext) {
+        String pkg = targetContext.getPackageName();
+        String[] permissions = {
+                "android.permission.ACCESS_FINE_LOCATION",
+                "android.permission.ACCESS_COARSE_LOCATION",
+                "android.permission.POST_NOTIFICATIONS",
+                "android.permission.NEARBY_WIFI_DEVICES",
+                "android.permission.ACCESS_LOCAL_NETWORK"
+        };
+        for (String permission : permissions) {
+            try {
+                InstrumentationRegistry.getInstrumentation()
+                        .getUiAutomation()
+                        .grantRuntimePermission(pkg, permission);
+            } catch (Throwable ignored) {
+            }
         }
     }
 
