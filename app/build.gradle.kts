@@ -120,6 +120,7 @@ dependencies {
     implementation(libs.activity)
     implementation(libs.constraintlayout)
     implementation(libs.okhttp)
+    implementation(libs.jsch)
     implementation(libs.json)
     implementation(libs.gson)
     implementation(libs.material.icons.extended)
