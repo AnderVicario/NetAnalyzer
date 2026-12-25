@@ -6,11 +6,16 @@ import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.text.TextPaint;
 import android.text.TextUtils;
+import android.util.DisplayMetrics;
 import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -38,6 +43,10 @@ public class DeviceAdapter extends RecyclerView.Adapter<DeviceAdapter.DeviceView
         void onDeviceExpanded(int position);
     }
 
+    public interface OnPortClickListener {
+        void onPortClicked(@NonNull DeviceUiModel device, @NonNull DeviceUiModel.PortChip portChip);
+    }
+
     private static final String PAYLOAD_COLLAPSE = "collapse";
 
     private List<DeviceInfo> devices;
@@ -46,6 +55,7 @@ public class DeviceAdapter extends RecyclerView.Adapter<DeviceAdapter.DeviceView
     private int expandedPosition = -1;
     private int lastExpandedExpectedHeight = 0;
     private OnDeviceExpandListener expandListener;
+    private OnPortClickListener portClickListener;
 
     public DeviceAdapter(List<DeviceInfo> devices) {
         this.devices = devices != null ? new ArrayList<>(devices) : new ArrayList<>();
@@ -55,6 +65,10 @@ public class DeviceAdapter extends RecyclerView.Adapter<DeviceAdapter.DeviceView
 
     public void setOnDeviceExpandListener(@Nullable OnDeviceExpandListener listener) {
         this.expandListener = listener;
+    }
+
+    public void setOnPortClickListener(@Nullable OnPortClickListener listener) {
+        this.portClickListener = listener;
     }
 
     public int getExpandedPosition() {
@@ -121,7 +135,7 @@ public class DeviceAdapter extends RecyclerView.Adapter<DeviceAdapter.DeviceView
             if (pos != RecyclerView.NO_POSITION && pos < technicalExpandedStates.length) {
                 technicalExpandedStates[pos] = isNowOpen;
             }
-        });
+        }, portClickListener);
 
         holder.buttonPanel.setOnClickListener(v -> {
             v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
@@ -182,6 +196,11 @@ public class DeviceAdapter extends RecyclerView.Adapter<DeviceAdapter.DeviceView
         private final LinearLayout technicalDetailsContainer;
 
         private final boolean isLightTheme;
+        private final int pillStrokePx;
+        private final float pillCornerRadiusPx;
+        private final int pillPadHPx;
+        private final int pillPadVPx;
+        private final int pillMinHeightPx;
         private ValueAnimator currentAnimator;
         private ViewTreeObserver.OnPreDrawListener pendingPreDrawListener;
 
@@ -207,14 +226,22 @@ public class DeviceAdapter extends RecyclerView.Adapter<DeviceAdapter.DeviceView
             technicalToggleLabel = itemView.findViewById(R.id.technical_toggle_label);
             technicalChevron = itemView.findViewById(R.id.technical_chevron);
             technicalDetailsContainer = itemView.findViewById(R.id.technical_details_container);
-            isLightTheme = detectLightTheme(itemView.getContext());
+            Context ctx = itemView.getContext();
+            float density = ctx.getResources().getDisplayMetrics().density;
+            isLightTheme = detectLightTheme(ctx);
+            pillStrokePx = Math.max(1, Math.round(density));
+            pillCornerRadiusPx = 999f * density;
+            pillPadHPx = Math.round(9 * density);
+            pillPadVPx = Math.round(4 * density);
+            pillMinHeightPx = computeUnifiedPillHeightPx(ctx, pillPadVPx);
         }
 
         private void bind(
                 DeviceUiModel model,
                 boolean expanded,
                 boolean technicalExpanded,
-                TechnicalToggleCallback technicalToggleCallback
+                TechnicalToggleCallback technicalToggleCallback,
+                @Nullable OnPortClickListener portClickListener
         ) {
             cancelCurrentAnimator();
             Context ctx = itemView.getContext();
@@ -256,12 +283,19 @@ public class DeviceAdapter extends RecyclerView.Adapter<DeviceAdapter.DeviceView
                 servicesSection.setVisibility(View.GONE);
             }
 
-            // Puertos abiertos (pills teal/cian)
+            // Puertos abiertos (pills teal/cian clicables)
             portsChipGroup.removeAllViews();
             if (!model.ports.isEmpty()) {
                 portsHeader.setText(ctx.getString(R.string.section_ports_clean) + " (" + model.ports.size() + ")");
                 for (DeviceUiModel.PortChip chip : model.ports) {
-                    portsChipGroup.addView(createPortPill(ctx, chip.formatDisplay()));
+                    TextView pill = createPortPill(ctx, chip.formatDisplay());
+                    pill.setOnClickListener(v -> {
+                        v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                        if (portClickListener != null) {
+                            portClickListener.onPortClicked(model, chip);
+                        }
+                    });
+                    portsChipGroup.addView(pill);
                 }
                 portsChipGroup.setVisibility(View.VISIBLE);
                 portsNoneText.setVisibility(View.GONE);
@@ -336,13 +370,8 @@ public class DeviceAdapter extends RecyclerView.Adapter<DeviceAdapter.DeviceView
         }
 
         private void styleRolePill(Context ctx, TextView view, DeviceUiModel.RoleType role) {
-            float density = ctx.getResources().getDisplayMetrics().density;
-            int strokePx = Math.max(1, Math.round(density));
-            int padH = Math.round(9 * density);
-            int padV = Math.round(3 * density);
-
             GradientDrawable bg = new GradientDrawable();
-            bg.setCornerRadius(999 * density);
+            bg.setCornerRadius(pillCornerRadiusPx);
 
             int fillColor;
             int strokeColor;
@@ -367,49 +396,46 @@ public class DeviceAdapter extends RecyclerView.Adapter<DeviceAdapter.DeviceView
             }
 
             bg.setColor(fillColor);
-            bg.setStroke(strokePx, strokeColor);
+            bg.setStroke(pillStrokePx, strokeColor);
             view.setBackground(bg);
             view.setText(label);
             view.setTextColor(textColor);
             view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f);
             view.setTypeface(null, Typeface.BOLD);
-            view.setIncludeFontPadding(false);
             view.setLetterSpacing(0.06f);
-            view.setPadding(padH, padV, padH, padV);
+            applyUniformPillMetrics(view);
         }
 
         private TextView createPortPill(Context ctx, String text) {
-            float density = ctx.getResources().getDisplayMetrics().density;
-            int strokePx = Math.max(1, Math.round(density));
-            int padH = Math.round(9 * density);
-            int padV = Math.round(4 * density);
-
             GradientDrawable bg = new GradientDrawable();
-            bg.setCornerRadius(999 * density);
+            bg.setCornerRadius(pillCornerRadiusPx);
             bg.setColor(isLightTheme ? 0x1800897B : 0x2003DAC5);
-            bg.setStroke(strokePx, isLightTheme ? 0x6600897B : 0x7703DAC5);
+            bg.setStroke(pillStrokePx, isLightTheme ? 0x6600897B : 0x7703DAC5);
+
+            GradientDrawable mask = new GradientDrawable();
+            mask.setCornerRadius(pillCornerRadiusPx);
+            mask.setColor(Color.WHITE);
+
+            int rippleColor = isLightTheme ? 0x2600897B : 0x3303DAC5;
+            RippleDrawable ripple = new RippleDrawable(ColorStateList.valueOf(rippleColor), bg, mask);
 
             TextView pill = new TextView(ctx);
             pill.setText(text);
             pill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
             pill.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
             pill.setTextColor(isLightTheme ? 0xFF00695C : 0xFFB8FFF6);
-            pill.setIncludeFontPadding(false);
-            pill.setPadding(padH, padV, padH, padV);
-            pill.setBackground(bg);
+            pill.setBackground(ripple);
+            pill.setClickable(true);
+            pill.setFocusable(true);
+            applyUniformPillMetrics(pill);
             return pill;
         }
 
         private TextView createNeutralPill(Context ctx, String text, boolean monospace) {
-            float density = ctx.getResources().getDisplayMetrics().density;
-            int strokePx = Math.max(1, Math.round(density));
-            int padH = Math.round(9 * density);
-            int padV = Math.round(4 * density);
-
             GradientDrawable bg = new GradientDrawable();
-            bg.setCornerRadius(999 * density);
+            bg.setCornerRadius(pillCornerRadiusPx);
             bg.setColor(isLightTheme ? 0x10000000 : 0x18FFFFFF);
-            bg.setStroke(strokePx, isLightTheme ? 0x26000000 : 0x2EFFFFFF);
+            bg.setStroke(pillStrokePx, isLightTheme ? 0x26000000 : 0x2EFFFFFF);
 
             TextView pill = new TextView(ctx);
             pill.setText(text);
@@ -418,10 +444,35 @@ public class DeviceAdapter extends RecyclerView.Adapter<DeviceAdapter.DeviceView
             if (monospace) {
                 pill.setTypeface(Typeface.MONOSPACE);
             }
-            pill.setIncludeFontPadding(false);
-            pill.setPadding(padH, padV, padH, padV);
             pill.setBackground(bg);
+            applyUniformPillMetrics(pill);
             return pill;
+        }
+
+        private void applyUniformPillMetrics(TextView view) {
+            view.setGravity(Gravity.CENTER);
+            view.setIncludeFontPadding(false);
+            view.setPadding(pillPadHPx, pillPadVPx, pillPadHPx, pillPadVPx);
+            view.setMinHeight(pillMinHeightPx);
+            view.setMinimumHeight(pillMinHeightPx);
+        }
+
+        private static int computeUnifiedPillHeightPx(Context ctx, int padVPx) {
+            DisplayMetrics dm = ctx.getResources().getDisplayMetrics();
+            int baselinePx = Math.round(24 * dm.density);
+            int roleLinePx = measureSingleLineHeightPx(dm, 10f, Typeface.DEFAULT_BOLD);
+            int neutralLinePx = measureSingleLineHeightPx(dm, 11f, Typeface.DEFAULT);
+            int portLinePx = measureSingleLineHeightPx(dm, 11f, Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
+            int maxLineHeightPx = Math.max(roleLinePx, Math.max(neutralLinePx, portLinePx));
+            return Math.max(baselinePx, maxLineHeightPx + (padVPx * 2));
+        }
+
+        private static int measureSingleLineHeightPx(DisplayMetrics dm, float sizeSp, Typeface typeface) {
+            TextPaint paint = new TextPaint();
+            paint.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sizeSp, dm));
+            paint.setTypeface(typeface);
+            android.graphics.Paint.FontMetricsInt fm = paint.getFontMetricsInt();
+            return fm.descent - fm.ascent;
         }
 
         private View createSectionView(Context ctx, DeviceUiModel.DetailSection section, boolean technical) {

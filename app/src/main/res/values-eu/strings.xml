@@ -256,4 +256,33 @@
     <string name="filter_clear">Garbitu</string>
     <string name="empty_filtered_devices">Ez dago iragazkiarekin bat datorren gailurik</string>
     <string name="empty_filtered_clear">Garbitu iragazkiak</string>
+
+    <string name="port_details_title_format">%d portua</string>
+    <string name="port_details_title_with_service">%1$d · %2$s</string>
+    <string name="port_details_close">Itxi</string>
+    <string name="port_details_description_header">DESKRIBAPENA</string>
+    <string name="port_details_description_empty">Ez dago portu honetarako deskribapenik eskuragarri.</string>
+    <string name="port_details_browser_label">Esteka zuzena</string>
+    <string name="port_details_open_browser">Ireki</string>
+    <string name="port_details_no_browser">Ez da nabigatzailerik aurkitu esteka hau irekitzeko.</string>
+    <string name="port_details_http_headers_header">HTTP GOIBURUAK</string>
+    <string name="port_details_path_label">Bidea</string>
+    <string name="port_details_probe_action">Kontsultatu</string>
+    <string name="port_details_probing">Zerbitzua kontsultatzen…</string>
+    <string name="port_details_tls_cert_label">TLS ZIURTAGIRIA</string>
+    <string name="port_details_copy">Irteera kopiatu</string>
+    <string name="port_details_copied">Goiburuak arbelean kopiatu dira</string>
+    <string name="port_details_copied_generic">Irteera arbelean kopiatu da</string>
+    <string name="port_details_retry">Saiatu berriro</string>
+    <string name="port_details_probe_failed">Errorea goiburuak eskuratzean: %s</string>
+    <string name="port_details_ssh_auth_header">SSH AUTENTIFIKAZIOA</string>
+    <string name="port_details_ssh_user_label">Erabiltzailea</string>
+    <string name="port_details_ssh_user_hint">ausazkoa</string>
+    <string name="port_details_ssh_host_key_label">SSH HOST GAKOA</string>
+    <string name="port_details_ssh_probe_failed">Errorea SSH kontsultatzean: %s</string>
+    <string name="port_details_telnet_header">TELNET BANNERRA</string>
+    <string name="port_details_telnet_summary_label">TELNET LABURPENA</string>
+    <string name="port_details_telnet_cmd_label">Komandoa</string>
+    <string name="port_details_telnet_cmd_hint">aukerakoa (adib. PW?, help)</string>
+    <string name="port_details_telnet_probe_failed">Errorea Telnet kontsultatzean: %s</string>
 </resources>

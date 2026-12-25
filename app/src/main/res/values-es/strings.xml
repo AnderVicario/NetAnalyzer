@@ -257,4 +257,33 @@
     <string name="filter_clear">Limpiar</string>
     <string name="empty_filtered_devices">Ningún dispositivo coincide con tu filtro</string>
     <string name="empty_filtered_clear">Limpiar filtros</string>
+
+    <string name="port_details_title_format">Puerto %d</string>
+    <string name="port_details_title_with_service">%1$d · %2$s</string>
+    <string name="port_details_close">Cerrar</string>
+    <string name="port_details_description_header">DESCRIPCIÓN</string>
+    <string name="port_details_description_empty">No hay descripción disponible para este puerto.</string>
+    <string name="port_details_browser_label">Enlace directo</string>
+    <string name="port_details_open_browser">Abrir</string>
+    <string name="port_details_no_browser">No se encontró ningún navegador para abrir este enlace.</string>
+    <string name="port_details_http_headers_header">CABECERAS HTTP</string>
+    <string name="port_details_path_label">Ruta</string>
+    <string name="port_details_probe_action">Consultar</string>
+    <string name="port_details_probing">Consultando servicio…</string>
+    <string name="port_details_tls_cert_label">CERTIFICADO TLS</string>
+    <string name="port_details_copy">Copiar salida</string>
+    <string name="port_details_copied">Cabeceras copiadas al portapapeles</string>
+    <string name="port_details_copied_generic">Salida copiada al portapapeles</string>
+    <string name="port_details_retry">Reintentar</string>
+    <string name="port_details_probe_failed">Error al obtener cabeceras: %s</string>
+    <string name="port_details_ssh_auth_header">AUTENTICACIÓN SSH</string>
+    <string name="port_details_ssh_user_label">Usuario</string>
+    <string name="port_details_ssh_user_hint">aleatorio</string>
+    <string name="port_details_ssh_host_key_label">CLAVE DE HOST SSH</string>
+    <string name="port_details_ssh_probe_failed">Error al consultar SSH: %s</string>
+    <string name="port_details_telnet_header">BANNER TELNET</string>
+    <string name="port_details_telnet_summary_label">RESUMEN TELNET</string>
+    <string name="port_details_telnet_cmd_label">Comando</string>
+    <string name="port_details_telnet_cmd_hint">opcional (ej. PW?, help)</string>
+    <string name="port_details_telnet_probe_failed">Error al consultar Telnet: %s</string>
 </resources>

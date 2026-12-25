@@ -95,6 +95,7 @@ public class DevicesFragment extends Fragment {
         }
         adapter = new DeviceAdapter(new ArrayList<>());
         adapter.setOnDeviceExpandListener(position -> smoothScrollToExpandedDevice(layoutManager, position));
+        adapter.setOnPortClickListener(this::showPortDetails);
         recyclerView.setAdapter(adapter);
 
         recyclerView.addOnScrollListener(new RecyclerView.OnScrollListener() {
@@ -303,6 +304,17 @@ public class DevicesFragment extends Fragment {
         }
         pendingScrollCheck = null;
         super.onDestroyView();
+    }
+
+    private void showPortDetails(@NonNull DeviceUiModel device, @NonNull DeviceUiModel.PortChip portChip) {
+        if (!isAdded()) return;
+        if (getChildFragmentManager().findFragmentByTag(PortDetailsBottomSheet.TAG) != null) {
+            return;
+        }
+        String ip = device.ip != null ? device.ip : "";
+        String title = device.title != null ? device.title : "";
+        PortDetailsBottomSheet sheet = PortDetailsBottomSheet.newInstance(ip, title, portChip.port, portChip.serviceName);
+        sheet.show(getChildFragmentManager(), PortDetailsBottomSheet.TAG);
     }
 
     private void smoothScrollToExpandedDevice(LinearLayoutManager layoutManager, int position) {

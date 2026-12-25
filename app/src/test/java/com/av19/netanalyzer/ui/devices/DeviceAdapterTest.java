@@ -6,8 +6,10 @@ import static org.junit.Assert.assertTrue;
 
 import android.app.Activity;
 import android.os.Looper;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.TextView;
 
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
@@ -15,6 +17,7 @@ import androidx.recyclerview.widget.SimpleItemAnimator;
 
 import com.av19.netanalyzer.R;
 import com.av19.netanalyzer.data.DeviceInfo;
+import com.av19.netanalyzer.utils.NetUtils;
 
 import org.junit.Before;
 import org.junit.Test;
@@ -22,10 +25,13 @@ import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.Shadows;
+import org.robolectric.annotation.GraphicsMode;
 import org.robolectric.shadows.ShadowLooper;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 @RunWith(RobolectricTestRunner.class)
@@ -156,6 +162,113 @@ public class DeviceAdapterTest {
 
         assertEquals(View.GONE, tallDetails.getVisibility());
         assertEquals(0, tallDetails.getLayoutParams().height);
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    public void allInfoPills_haveUniformMeasuredHeight() {
+        DeviceInfo device = new DeviceInfo(
+                "192.168.0.50",
+                "AA:BB:CC:DD:EE:50",
+                "Example Vendor",
+                Arrays.asList(80, 443)
+        );
+        device.setIsCurrent(true);
+        device.setIsDNS(true);
+        device.addDetail("device_type", "Phone (Quick Share)");
+        device.addDetail("mdns_services", "Quick Share,_http._tcp");
+
+        adapter.updateDevices(Collections.singletonList(device));
+        layoutRecyclerView();
+
+        DeviceAdapter.DeviceViewHolder holder =
+                (DeviceAdapter.DeviceViewHolder) recyclerView.findViewHolderForAdapterPosition(0);
+        assertNotNull(holder);
+
+        holder.itemView.findViewById(R.id.buttonPanel).performClick();
+        drainAnimations();
+        layoutRecyclerView();
+
+        TextView headerTag = holder.itemView.findViewById(R.id.device_tag);
+        assertEquals(View.VISIBLE, headerTag.getVisibility());
+        int expectedHeight = headerTag.getMeasuredHeight();
+        float density = activity.getResources().getDisplayMetrics().density;
+        int minExpectedHeight = Math.round(24 * density);
+        int maxExpectedHeight = Math.round(32 * density);
+        assertTrue(
+                "Expected compact header tag height in [" + minExpectedHeight + ", " + maxExpectedHeight + "], got " + expectedHeight,
+                expectedHeight >= minExpectedHeight && expectedHeight <= maxExpectedHeight
+        );
+        assertPillMetrics("headerTag", headerTag, expectedHeight);
+
+        ViewGroup expandedBadges = holder.itemView.findViewById(R.id.expanded_badges_container);
+        assertEquals(3, expandedBadges.getChildCount());
+        for (int i = 0; i < expandedBadges.getChildCount(); i++) {
+            TextView pill = (TextView) expandedBadges.getChildAt(i);
+            assertPillMetrics("expandedBadge[" + i + "]=" + pill.getText(), pill, expectedHeight);
+        }
+
+        ViewGroup servicesGroup = holder.itemView.findViewById(R.id.services_chip_group);
+        assertTrue("Expected at least 1 service pill", servicesGroup.getChildCount() >= 1);
+        for (int i = 0; i < servicesGroup.getChildCount(); i++) {
+            TextView pill = (TextView) servicesGroup.getChildAt(i);
+            assertPillMetrics("servicePill[" + i + "]=" + pill.getText(), pill, expectedHeight);
+        }
+
+        ViewGroup portsGroup = holder.itemView.findViewById(R.id.ports_chip_group);
+        assertTrue("Expected at least 1 port pill", portsGroup.getChildCount() >= 1);
+        for (int i = 0; i < portsGroup.getChildCount(); i++) {
+            TextView pill = (TextView) portsGroup.getChildAt(i);
+            assertPillMetrics("portPill[" + i + "]=" + pill.getText(), pill, expectedHeight);
+        }
+    }
+
+    private static void assertPillMetrics(String label, TextView pill, int expectedHeight) {
+        assertEquals(label + " measuredHeight", expectedHeight, pill.getMeasuredHeight());
+        assertEquals(label + " gravity", Gravity.CENTER, pill.getGravity());
+        assertEquals(label + " vertical padding equal", pill.getPaddingTop(), pill.getPaddingBottom());
+    }
+
+    @Test
+    public void clickingPortPill_invokesOnPortClickListener() {
+        List<String> clicked = new ArrayList<>();
+        adapter.setOnPortClickListener((device, portChip) ->
+                clicked.add(device.ip + ":" + portChip.port + ":" + portChip.serviceName));
+
+        DeviceInfo device = new DeviceInfo("192.168.0.77", null, "Router", Arrays.asList(80, 8080));
+        adapter.updateDevices(Collections.singletonList(device));
+        layoutRecyclerView();
+
+        DeviceAdapter.DeviceViewHolder holder =
+                (DeviceAdapter.DeviceViewHolder) recyclerView.findViewHolderForAdapterPosition(0);
+        assertNotNull(holder);
+
+        holder.itemView.findViewById(R.id.buttonPanel).performClick();
+        drainAnimations();
+        layoutRecyclerView();
+
+        ViewGroup portsGroup = holder.itemView.findViewById(R.id.ports_chip_group);
+        assertEquals(2, portsGroup.getChildCount());
+        assertTrue(portsGroup.getChildAt(0).isClickable());
+        portsGroup.getChildAt(0).performClick();
+        portsGroup.getChildAt(1).performClick();
+
+        assertEquals(2, clicked.size());
+        assertEquals("192.168.0.77:80:HTTP", clicked.get(0));
+        assertEquals("192.168.0.77:8080:HTTP-PROXY", clicked.get(1));
+    }
+
+    @Test
+    public void getPortDescriptions_readsTop1000AssetComments() {
+        List<String> httpDesc = NetUtils.getPortDescriptions(activity, "top1000.txt", 80);
+        assertEquals(Collections.singletonList("World Wide Web HTTP"), httpDesc);
+
+        List<String> proxyDesc = NetUtils.getPortDescriptions(activity, "top1000.txt", 8080);
+        assertTrue("Expected multiple descriptions for port 8080, got " + proxyDesc, proxyDesc.size() >= 2);
+        assertTrue(proxyDesc.contains("http-alt"));
+
+        List<String> telnetDesc = NetUtils.getPortDescriptions(activity, "top1000.txt", 23);
+        assertTrue("Expected no description for port 23 in top1000.txt, got " + telnetDesc, telnetDesc.isEmpty());
     }
 
     private void layoutRecyclerView() {

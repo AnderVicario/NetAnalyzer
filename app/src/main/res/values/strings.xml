@@ -270,4 +270,33 @@
     <string name="filter_clear">Clear</string>
     <string name="empty_filtered_devices">No devices match your filters</string>
     <string name="empty_filtered_clear">Clear filters</string>
+
+    <string name="port_details_title_format">Port %d</string>
+    <string name="port_details_title_with_service">%1$d · %2$s</string>
+    <string name="port_details_close">Close</string>
+    <string name="port_details_description_header">DESCRIPTION</string>
+    <string name="port_details_description_empty">No description available for this port.</string>
+    <string name="port_details_browser_label">Direct link</string>
+    <string name="port_details_open_browser">Open</string>
+    <string name="port_details_no_browser">No browser app found to open this link.</string>
+    <string name="port_details_http_headers_header">HTTP HEADERS</string>
+    <string name="port_details_path_label">Path</string>
+    <string name="port_details_probe_action">Probe</string>
+    <string name="port_details_probing">Querying service…</string>
+    <string name="port_details_tls_cert_label">TLS CERTIFICATE</string>
+    <string name="port_details_copy">Copy output</string>
+    <string name="port_details_copied">Headers copied to clipboard</string>
+    <string name="port_details_copied_generic">Output copied to clipboard</string>
+    <string name="port_details_retry">Retry</string>
+    <string name="port_details_probe_failed">Header request failed: %s</string>
+    <string name="port_details_ssh_auth_header">SSH AUTHENTICATION</string>
+    <string name="port_details_ssh_user_label">User</string>
+    <string name="port_details_ssh_user_hint">random</string>
+    <string name="port_details_ssh_host_key_label">SSH HOST KEY</string>
+    <string name="port_details_ssh_probe_failed">SSH probe failed: %s</string>
+    <string name="port_details_telnet_header">TELNET BANNER</string>
+    <string name="port_details_telnet_summary_label">TELNET SUMMARY</string>
+    <string name="port_details_telnet_cmd_label">Command</string>
+    <string name="port_details_telnet_cmd_hint">optional (e.g. PW?, help)</string>
+    <string name="port_details_telnet_probe_failed">Telnet probe failed: %s</string>
 </resources>
