@@ -21,6 +21,7 @@ if [[ ! -f "$ENV_FILE" ]]; then
 fi
 
 PROFILE=""
+PROBES_ONLY=false
 SKIP_UNIT_TESTS=false
 SKIP_NMAP=false
 KEEP_LAB=false
@@ -30,6 +31,10 @@ while [[ $# -gt 0 ]]; do
     --profile)
       PROFILE="${2:-}"
       shift 2
+      ;;
+    --probes-only)
+      PROBES_ONLY=true
+      shift
       ;;
     --skip-unit-tests)
       SKIP_UNIT_TESTS=true
@@ -45,7 +50,7 @@ while [[ $# -gt 0 ]]; do
       ;;
     *)
       echo "Unknown argument: $1" >&2
-      echo "Usage: $0 [--profile <name>] [--skip-unit-tests] [--skip-nmap] [--keep-lab]" >&2
+      echo "Usage: $0 [--profile <name>] [--probes-only] [--skip-unit-tests] [--skip-nmap] [--keep-lab]" >&2
       exit 2
       ;;
   esac
@@ -61,14 +66,18 @@ fi
 
 echo "==> Checking connected Android device via ADB..."
 adb get-state >/dev/null
-adb shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1 || true
+prepare_device() {
+  adb shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1 || true
 
-# Grant runtime permissions needed by ScanService on Android 6–17
-adb shell pm grant "$APP_PACKAGE" android.permission.ACCESS_FINE_LOCATION >/dev/null 2>&1 || true
-adb shell pm grant "$APP_PACKAGE" android.permission.ACCESS_COARSE_LOCATION >/dev/null 2>&1 || true
-adb shell pm grant "$APP_PACKAGE" android.permission.POST_NOTIFICATIONS >/dev/null 2>&1 || true
-adb shell pm grant "$APP_PACKAGE" android.permission.NEARBY_WIFI_DEVICES >/dev/null 2>&1 || true
-adb shell pm grant "$APP_PACKAGE" android.permission.ACCESS_LOCAL_NETWORK >/dev/null 2>&1 || true
+  # Grant runtime permissions needed by ScanService on Android 6–17
+  adb shell pm grant "$APP_PACKAGE" android.permission.ACCESS_FINE_LOCATION >/dev/null 2>&1 || true
+  adb shell pm grant "$APP_PACKAGE" android.permission.ACCESS_COARSE_LOCATION >/dev/null 2>&1 || true
+  adb shell pm grant "$APP_PACKAGE" android.permission.POST_NOTIFICATIONS >/dev/null 2>&1 || true
+  adb shell pm grant "$APP_PACKAGE" android.permission.NEARBY_WIFI_DEVICES >/dev/null 2>&1 || true
+  adb shell pm grant "$APP_PACKAGE" android.permission.ACCESS_LOCAL_NETWORK >/dev/null 2>&1 || true
+}
+
+prepare_device
 
 if [[ "$SKIP_UNIT_TESTS" == false ]]; then
   echo "==> Step 1/5: Running JVM unit tests..."
@@ -97,6 +106,19 @@ else
   echo "==> Step 3/5: Skipping nmap verification."
 fi
 
+TEST_EXIT=0
+if [[ "$PROBES_ONLY" == true ]]; then
+  PROBE_GRADLE_ARGS=(
+    connectedDebugAndroidTest
+    "-Pandroid.testInstrumentationRunnerArguments.class=com.av19.netanalyzer.PortProbesInstrumentedTest"
+  )
+  if [[ -n "$GRADLE_JAVA_ARG" ]]; then
+    PROBE_GRADLE_ARGS+=("$GRADLE_JAVA_ARG")
+  fi
+  ./gradlew "${PROBE_GRADLE_ARGS[@]}" || TEST_EXIT=$?
+  exit "$TEST_EXIT"
+fi
+
 echo "==> Step 4/5: Running instrumented benchmark on connected phone..."
 adb logcat -c >/dev/null 2>&1 || true
 
@@ -111,8 +133,20 @@ if [[ -n "$GRADLE_JAVA_ARG" ]]; then
   GRADLE_ARGS+=("$GRADLE_JAVA_ARG")
 fi
 
-TEST_EXIT=0
 ./gradlew "${GRADLE_ARGS[@]}" || TEST_EXIT=$?
+
+if [[ -z "$PROFILE" ]]; then
+  echo "==> Running port probes instrumented tests (HTTP/HTTPS, SSH 22, Telnet/AVR 23)..."
+  prepare_device
+  PROBE_GRADLE_ARGS=(
+    connectedDebugAndroidTest
+    "-Pandroid.testInstrumentationRunnerArguments.class=com.av19.netanalyzer.PortProbesInstrumentedTest"
+  )
+  if [[ -n "$GRADLE_JAVA_ARG" ]]; then
+    PROBE_GRADLE_ARGS+=("$GRADLE_JAVA_ARG")
+  fi
+  ./gradlew "${PROBE_GRADLE_ARGS[@]}" || TEST_EXIT=$?
+fi
 
 echo "==> Step 5/5: Extracting benchmark report..."
 mkdir -p "$REPORTS_DIR"

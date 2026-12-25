@@ -4,6 +4,7 @@
 import os
 import re
 import socket
+import ssl
 import struct
 import threading
 import time
@@ -135,64 +136,191 @@ def build_upnp_description_xml(ip, hostname, ssdp_profile, device_uuid):
     )
 
 
-def handle_tcp_client(conn, port, ip, hostname, ssdp_profile, device_uuid):
+def parse_port_set(raw):
+    ports = set()
+    if not raw:
+        return ports
+    for item in raw.split(","):
+        item = item.strip()
+        if not item:
+            continue
+        try:
+            ports.add(int(item))
+        except ValueError:
+            pass
+    return ports
+
+
+def handle_telnet_client(conn, telnet_mode):
+    if telnet_mode == "iac_login":
+        # Send RFC 854 IAC negotiation: DO TERMINAL-TYPE (24), WILL ECHO (1), WILL SUPPRESS-GO-AHEAD (3)
+        conn.sendall(bytes([255, 253, 24, 255, 251, 1, 255, 251, 3]))
+        conn.settimeout(1.0)
+        try:
+            conn.recv(512)
+        except socket.timeout:
+            pass
+        banner = (
+            "\x1b[1;36mCisco IOS Software, C2960 Lab Switch\x1b[0m\r\n"
+            "User Access Verification\r\n"
+            "Username: "
+        )
+        conn.sendall(banner.encode("utf-8"))
+        conn.settimeout(0.8)
+        try:
+            cmd = conn.recv(256).decode("utf-8", errors="ignore").strip()
+            if cmd and cmd.lower() == "help":
+                conn.sendall(b"Available commands: help, exit\r\nUsername: ")
+        except socket.timeout:
+            pass
+        return
+
+    if telnet_mode == "denon_avr":
+        # Silent on connect and after CRLF; responds only to Denon/Marantz AVR queries
+        conn.settimeout(4.0)
+        cmd_buf = ""
+        deadline = time.time() + 5.0
+        while time.time() < deadline:
+            remaining = max(0.1, deadline - time.time())
+            conn.settimeout(remaining)
+            try:
+                chunk = conn.recv(256)
+            except socket.timeout:
+                break
+            if not chunk:
+                break
+            for b in chunk:
+                if b == 13:  # CR
+                    cmd = cmd_buf.strip().upper()
+                    cmd_buf = ""
+                    if cmd == "PW?":
+                        conn.sendall(b"PWSTANDBY\r")
+                    elif cmd == "ZM?":
+                        conn.sendall(b"ZMOFF\r")
+                    elif cmd == "SI?":
+                        conn.sendall(b"SITV\rSVOFF\r")
+                    elif cmd == "MV?":
+                        conn.sendall(b"MV575\rMVMAX 91\r")
+                elif b != 10:  # ignore LF
+                    cmd_buf += chr(b)
+        return
+
+    conn.sendall(b"LabSim Telnet\r\nLogin: ")
+
+
+def handle_tcp_client(conn, port, ip, hostname, ssdp_profile, device_uuid, tcp_opts, ssl_context):
+    active_conn = conn
     try:
-        conn.settimeout(2.0)
+        conn.settimeout(2.5)
         if port == 22:
             conn.sendall(b"SSH-2.0-OpenSSH_9.2p1 LabSim\r\n")
             return
 
-        if port in (80, 5000, 8008, 8080):
+        if port == 23:
+            handle_telnet_client(conn, tcp_opts.get("telnet_mode", ""))
+            return
+
+        if port in (443, 8443) and ssl_context is not None:
+            active_conn = ssl_context.wrap_socket(conn, server_side=True)
+            active_conn.settimeout(2.5)
+
+        if port in (80, 443, 5000, 8008, 8080, 8443):
             try:
-                data = conn.recv(2048).decode("utf-8", errors="ignore")
+                data = active_conn.recv(4096).decode("utf-8", errors="ignore")
             except socket.timeout:
                 data = ""
             if not data:
                 return
             first_line = data.splitlines()[0] if data.splitlines() else ""
             parts = first_line.split()
+            method = parts[0].upper() if len(parts) >= 1 else "GET"
             path = parts[1] if len(parts) >= 2 else "/"
+            server_header = tcp_opts.get("http_server_header") or f"LabSim/{hostname}"
+            is_head = (method == "HEAD")
+
+            if port in tcp_opts.get("http_redirect_ports", set()):
+                location = f"https://{ip}/"
+                body = (
+                    f"<html><head><title>301 Moved</title></head>"
+                    f"<body>Moved to <a href=\"{location}\">{location}</a></body></html>\n"
+                ).encode("utf-8")
+                resp = (
+                    "HTTP/1.1 301 Moved Permanently\r\n"
+                    f"Server: {server_header}\r\n"
+                    f"Location: {location}\r\n"
+                    "Content-Type: text/html; charset=utf-8\r\n"
+                    f"Content-Length: {len(body)}\r\n"
+                    "Connection: close\r\n"
+                    "\r\n"
+                ).encode("utf-8")
+                if not is_head:
+                    resp += body
+                active_conn.sendall(resp)
+                return
+
+            if is_head and port in tcp_opts.get("http_no_head_ports", set()):
+                body = b"Method Not Allowed\n"
+                resp = (
+                    "HTTP/1.1 405 Method Not Allowed\r\n"
+                    f"Server: {server_header}\r\n"
+                    "Allow: GET\r\n"
+                    "Content-Type: text/plain; charset=utf-8\r\n"
+                    f"Content-Length: {len(body)}\r\n"
+                    "Connection: close\r\n"
+                    "\r\n"
+                ).encode("utf-8")
+                active_conn.sendall(resp)
+                return
 
             if "description.xml" in path and ssdp_profile:
                 body = build_upnp_description_xml(ip, hostname, ssdp_profile, device_uuid).encode("utf-8")
                 ctype = "text/xml; charset=utf-8"
             else:
+                scheme = "https" if port in (443, 8443) else "http"
                 body = (
                     f"<html><head><title>{hostname}</title></head>"
-                    f"<body><h1>{hostname} ({ip}:{port})</h1></body></html>\n"
+                    f"<body><h1>{hostname} ({scheme}://{ip}:{port})</h1></body></html>\n"
                 ).encode("utf-8")
                 ctype = "text/html; charset=utf-8"
 
             resp = (
                 "HTTP/1.1 200 OK\r\n"
-                f"Server: LabSim/{hostname}\r\n"
+                f"Server: {server_header}\r\n"
                 f"Content-Type: {ctype}\r\n"
                 f"Content-Length: {len(body)}\r\n"
                 "Connection: close\r\n"
                 "\r\n"
-            ).encode("utf-8") + body
-            conn.sendall(resp)
-    except OSError:
+            ).encode("utf-8")
+            if not is_head:
+                resp += body
+            active_conn.sendall(resp)
+    except (OSError, ssl.SSLError):
         pass
     finally:
         try:
-            conn.close()
+            active_conn.close()
         except OSError:
             pass
+        if active_conn is not conn:
+            try:
+                conn.close()
+            except OSError:
+                pass
 
 
-def start_tcp_listener(port, ip, hostname, ssdp_profile, device_uuid):
+def start_tcp_listener(port, ip, hostname, ssdp_profile, device_uuid, tcp_opts, ssl_context):
     srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     srv.bind(("0.0.0.0", port))
     srv.listen(32)
-    print(f"[tcp] Listening on {ip}:{port}", flush=True)
+    tls_note = " (TLS)" if port in (443, 8443) and ssl_context is not None else ""
+    print(f"[tcp] Listening on {ip}:{port}{tls_note}", flush=True)
     while True:
         try:
             conn, _ = srv.accept()
             t = threading.Thread(
                 target=handle_tcp_client,
-                args=(conn, port, ip, hostname, ssdp_profile, device_uuid),
+                args=(conn, port, ip, hostname, ssdp_profile, device_uuid, tcp_opts, ssl_context),
                 daemon=True,
             )
             t.start()
@@ -963,6 +1091,27 @@ def main():
                 if rec_ip and rec_host:
                     dns_ptr_records[rec_ip] = rec_host
 
+    enable_real_ssh = get_env_bool("ENABLE_REAL_SSH", False)
+    telnet_mode = os.getenv("TELNET_MODE", "").strip().lower()
+    http_no_head_ports = parse_port_set(os.getenv("HTTP_NO_HEAD_PORTS", ""))
+    http_redirect_ports = parse_port_set(os.getenv("HTTP_REDIRECT_PORTS", ""))
+    http_server_header = os.getenv("HTTP_SERVER_HEADER", "").strip()
+    tcp_opts = {
+        "telnet_mode": telnet_mode,
+        "http_no_head_ports": http_no_head_ports,
+        "http_redirect_ports": http_redirect_ports,
+        "http_server_header": http_server_header,
+    }
+
+    ssl_context = None
+    if os.path.isfile("/tmp/lab_cert.pem") and os.path.isfile("/tmp/lab_key.pem"):
+        try:
+            ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            ctx.load_cert_chain(certfile="/tmp/lab_cert.pem", keyfile="/tmp/lab_key.pem")
+            ssl_context = ctx
+        except (OSError, ssl.SSLError) as e:
+            print(f"[tls] Failed to load lab certificate: {e}", flush=True)
+
     device_uuid = str(uuid.uuid5(uuid.NAMESPACE_DNS, f"{hostname}.{ip}"))
 
     threads = []
@@ -972,9 +1121,12 @@ def main():
             if not p_str:
                 continue
             port = int(p_str)
+            if port == 22 and enable_real_ssh:
+                print(f"[tcp] Port 22 owned by sshd on {ip}", flush=True)
+                continue
             t = threading.Thread(
                 target=start_tcp_listener,
-                args=(port, ip, hostname, ssdp_profile if enable_ssdp else "", device_uuid),
+                args=(port, ip, hostname, ssdp_profile if enable_ssdp else "", device_uuid, tcp_opts, ssl_context),
                 daemon=True,
             )
             t.start()

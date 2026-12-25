@@ -34,6 +34,8 @@ services:
       DEVICE_MAC: 02:42:AC:10:00:02
       DEVICE_HOSTNAME: onvif-camera
       TCP_PORTS: 80,554,8080
+      HTTP_NO_HEAD_PORTS: "8080"
+      HTTP_SERVER_HEADER: "Hikvision-Webs/LabSim"
       ENABLE_WSD: "true"
       WSD_PROFILE: onvif
     networks:
@@ -72,7 +74,8 @@ services:
       DEVICE_IP: 192.168.0.224
       DEVICE_MAC: 02:42:AC:10:00:04
       DEVICE_HOSTNAME: livingroom-tv
-      TCP_PORTS: 8008,8443
+      TCP_PORTS: 23,8008,8443
+      TELNET_MODE: "denon_avr"
       ENABLE_SSDP: "true"
       SSDP_PROFILE: smart-tv
       MDNS_SERVICES: "LivingRoom TV|_googlecast._tcp|8008|md=LivingRoom TV"
@@ -93,6 +96,11 @@ services:
       DEVICE_MAC: 02:42:AC:10:00:05
       DEVICE_HOSTNAME: synology-nas
       TCP_PORTS: 22,80,443,445,5000
+      ENABLE_REAL_SSH: "true"
+      SSH_AUTH_PUBKEY: "yes"
+      SSH_AUTH_PASSWORD: "no"
+      SSH_AUTH_KBDINT: "no"
+      SSH_BANNER_TEXT: "Synology Lab NAS - Authorized access only."
       ENABLE_SSDP: "true"
       SSDP_PROFILE: linux-nas
       ENABLE_NETBIOS: "true"
@@ -124,7 +132,12 @@ services:
       DEVICE_IP: 192.168.0.226
       DEVICE_MAC: 02:42:AC:10:00:06
       DEVICE_HOSTNAME: cisco-switch
-      TCP_PORTS: 22,80,443
+      TCP_PORTS: 22,23,80,443
+      ENABLE_REAL_SSH: "true"
+      SSH_AUTH_PUBKEY: "yes"
+      SSH_AUTH_PASSWORD: "yes"
+      SSH_AUTH_KBDINT: "no"
+      TELNET_MODE: "iac_login"
       ENABLE_SNMP: "true"
       SNMP_COMMUNITY: public
       SNMP_VERSIONS: "v2c,v1"
@@ -151,6 +164,8 @@ services:
       DEVICE_MAC: 02:42:AC:10:00:07
       DEVICE_HOSTNAME: stealth-web
       TCP_PORTS: 80,443
+      HTTP_REDIRECT_PORTS: "80"
+      HTTP_SERVER_HEADER: "nginx/1.26-LabSim"
     networks:
       lan_lab:
         ipv4_address: 192.168.0.227

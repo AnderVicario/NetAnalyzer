@@ -30,7 +30,18 @@
       "expected_model": "IPC-HDW2431T",
       "expected_vendor": "Hikvision",
       "expected_device_type": "IP Camera (ONVIF)",
-      "wsd_profile": "onvif"
+      "wsd_profile": "onvif",
+      "http_probes": [
+        {
+          "port": 8080,
+          "service": "HTTP-PROXY",
+          "path": "/",
+          "expected_scheme": "http",
+          "expected_method": "GET",
+          "expected_status": 200,
+          "expected_server": "Hikvision-Webs/LabSim"
+        }
+      ]
     },
     {
       "name": "wsd-printer",
@@ -54,7 +65,7 @@
       "mac": "02:42:AC:10:00:04",
       "ttl": 64,
       "icmp": true,
-      "expected_ports": [8008, 8443],
+      "expected_ports": [23, 8008, 8443],
       "protocols": ["ICMP", "SSDP", "MDNS"],
       "expected_hostname": "LivingRoom TV",
       "expected_os": "Linux 5.15",
@@ -66,7 +77,25 @@
         "urn:dial-multiscreen-org:service:dial:1"
       ],
       "ssdp_location": "http://192.168.0.224:8008/description.xml",
-      "mdns_services": ["_googlecast._tcp"]
+      "mdns_services": ["_googlecast._tcp"],
+      "http_probes": [
+        {
+          "port": 8443,
+          "service": "HTTPS-ALT",
+          "path": "/",
+          "expected_scheme": "https",
+          "expected_method": "HEAD",
+          "expected_status": 200,
+          "expect_tls_cert": true
+        }
+      ],
+      "telnet_probe": {
+        "port": 23,
+        "mode": "denon_avr",
+        "expected_badge": "TELNET · AVR",
+        "expected_output_contains": ["PWSTANDBY", "ZMOFF", "SITV", "MV575"],
+        "expected_summary_contains": ["Denon / Marantz AVR Control", "Power: STANDBY", "Source: TV", "Vol: 57.5"]
+      }
     },
     {
       "name": "linux-nas",
@@ -88,7 +117,33 @@
         "urn:schemas-upnp-org:service:ContentDirectory:1"
       ],
       "ssdp_location": "http://192.168.0.225:5000/description.xml",
-      "mdns_services": ["_smb._tcp", "_ssh._tcp", "_http._tcp"]
+      "mdns_services": ["_smb._tcp", "_ssh._tcp", "_http._tcp"],
+      "http_probes": [
+        {
+          "port": 80,
+          "service": "HTTP",
+          "path": "/",
+          "expected_scheme": "http",
+          "expected_method": "HEAD",
+          "expected_status": 200,
+          "expected_server": "LabSim/synology-nas"
+        },
+        {
+          "port": 443,
+          "service": "HTTPS",
+          "path": "/",
+          "expected_scheme": "https",
+          "expected_method": "HEAD",
+          "expected_status": 200,
+          "expect_tls_cert": true
+        }
+      ],
+      "ssh_probe": {
+        "port": 22,
+        "expected_methods": ["publickey"],
+        "forbidden_methods": ["password"],
+        "expected_banner": "Synology Lab NAS"
+      }
     },
     {
       "name": "cisco-switch",
@@ -96,7 +151,7 @@
       "mac": "02:42:AC:10:00:06",
       "ttl": 255,
       "icmp": true,
-      "expected_ports": [22, 80, 443],
+      "expected_ports": [22, 23, 80, 443],
       "protocols": ["ICMP", "TCP", "SNMP"],
       "expected_hostname": "cisco-switch",
       "expected_os": "Cisco IOS",
@@ -104,7 +159,20 @@
       "expected_vendor": "Cisco",
       "expected_device_type": "Network Switch (SNMP)",
       "snmp_community": "public",
-      "snmp_versions": ["v2c", "v1"]
+      "snmp_versions": ["v2c", "v1"],
+      "ssh_probe": {
+        "port": 22,
+        "expected_methods": ["publickey", "password"],
+        "forbidden_methods": [],
+        "expected_banner": null
+      },
+      "telnet_probe": {
+        "port": 23,
+        "mode": "iac_login",
+        "expected_badge": "TELNET",
+        "expected_output_contains": ["Cisco IOS Software", "Username:", "TERMINAL-TYPE", "ECHO"],
+        "expected_summary_contains": ["Plaintext", "Login prompt detected"]
+      }
     },
     {
       "name": "stealth-web",
@@ -118,7 +186,29 @@
       "expected_os": null,
       "expected_model": null,
       "expected_vendor": null,
-      "expected_device_type": null
+      "expected_device_type": null,
+      "http_probes": [
+        {
+          "port": 80,
+          "service": "HTTP",
+          "path": "/",
+          "expected_scheme": "http",
+          "expected_method": "HEAD",
+          "expected_status": 301,
+          "expected_location": "https://192.168.0.227/",
+          "expected_server": "nginx/1.26-LabSim"
+        },
+        {
+          "port": 443,
+          "service": "HTTPS",
+          "path": "/",
+          "expected_scheme": "https",
+          "expected_method": "HEAD",
+          "expected_status": 200,
+          "expect_tls_cert": true,
+          "expected_server": "nginx/1.26-LabSim"
+        }
+      ]
     },
     {
       "name": "android-phone",

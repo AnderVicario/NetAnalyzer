@@ -4,6 +4,7 @@
 import json
 import re
 import socket
+import ssl
 import struct
 import subprocess
 import sys
@@ -20,7 +21,7 @@ MDNS_PORT = 5353
 SNMP_PORT = 161
 SNMP_OID_SYS_DESCR = "1.3.6.1.2.1.1.1.0"
 SNMP_OID_SYS_NAME = "1.3.6.1.2.1.1.5.0"
-ALL_LAB_PORTS = "22,80,443,445,554,631,3389,5000,5357,8008,8080,8443,9100"
+ALL_LAB_PORTS = "22,23,80,443,445,554,631,3389,5000,5357,8008,8080,8443,9100"
 
 
 def run_cmd(cmd):
@@ -590,6 +591,234 @@ def check_rdns(devices):
     return ok
 
 
+def _http_read_headers(ip, port, path, scheme, method, timeout=2.5):
+    raw_sock = None
+    sock = None
+    try:
+        raw_sock = socket.create_connection((ip, port), timeout=timeout)
+        raw_sock.settimeout(timeout)
+        cert_cn = None
+        if scheme == "https":
+            ctx = ssl.create_default_context()
+            ctx.check_hostname = False
+            ctx.verify_mode = ssl.CERT_NONE
+            sock = ctx.wrap_socket(raw_sock, server_hostname=ip)
+            sock.settimeout(timeout)
+            cert_der = sock.getpeercert(binary_form=True)
+            cert_cn = "present" if cert_der else None
+        else:
+            sock = raw_sock
+
+        host_hdr = ip if ((scheme == "http" and port == 80) or (scheme == "https" and port == 443)) else f"{ip}:{port}"
+        req = (
+            f"{method} {path} HTTP/1.1\r\n"
+            f"Host: {host_hdr}\r\n"
+            "User-Agent: LabVerifier\r\n"
+            "Accept: */*\r\n"
+            "Connection: close\r\n"
+            "\r\n"
+        ).encode("iso-8859-1")
+        sock.sendall(req)
+
+        buf = b""
+        while b"\r\n\r\n" not in buf and len(buf) < 16384:
+            chunk = sock.recv(1024)
+            if not chunk:
+                break
+            buf += chunk
+        header_block = buf.split(b"\r\n\r\n", 1)[0].decode("iso-8859-1", errors="ignore")
+        lines = header_block.splitlines()
+        if not lines:
+            return None, {}, cert_cn
+        m = re.match(r"^HTTP/\d(?:\.\d)?\s+(\d{3})", lines[0])
+        status = int(m.group(1)) if m else None
+        headers = {}
+        for line in lines[1:]:
+            if ":" in line:
+                k, v = line.split(":", 1)
+                headers[k.strip().lower()] = v.strip()
+        return status, headers, cert_cn
+    except (OSError, ssl.SSLError):
+        return None, {}, None
+    finally:
+        if sock is not None:
+            try:
+                sock.close()
+            except OSError:
+                pass
+        elif raw_sock is not None:
+            try:
+                raw_sock.close()
+            except OSError:
+                pass
+
+
+def check_http_probes(devices):
+    print("\n=== 9. HTTP/HTTPS Probes Verification (HEAD, 405->GET, 301, TLS) ===")
+    ok = True
+    for d in devices:
+        probes = d.get("http_probes") or []
+        for p in probes:
+            ip = d["ip"]
+            port = p["port"]
+            path = p.get("path", "/")
+            scheme = p.get("expected_scheme", "http")
+            exp_method = p.get("expected_method", "HEAD")
+            exp_status = p.get("expected_status", 200)
+            exp_location = p.get("expected_location")
+            exp_server = p.get("expected_server")
+            exp_tls = p.get("expect_tls_cert", False)
+
+            used_method = "HEAD"
+            status, headers, cert_cn = _http_read_headers(ip, port, path, scheme, "HEAD")
+            if status in (400, 405, 501) or status is None:
+                used_method = "GET"
+                status, headers, cert_cn = _http_read_headers(ip, port, path, scheme, "GET")
+
+            method_ok = used_method == exp_method
+            status_ok = status == exp_status
+            loc_ok = (not exp_location) or (headers.get("location") == exp_location)
+            srv_ok = (not exp_server) or (exp_server.lower() in headers.get("server", "").lower())
+            tls_ok = (not exp_tls) or bool(cert_cn)
+
+            passed = method_ok and status_ok and loc_ok and srv_ok and tls_ok
+            if not passed:
+                ok = False
+            print(
+                f"  [{'PASS' if passed else 'FAIL'}] {d['name']:16s} {scheme}://{ip}:{port}{path} "
+                f"method={used_method}(exp {exp_method}) status={status}(exp {exp_status}) "
+                f"server={headers.get('server')!r} loc_ok={loc_ok} tls_ok={tls_ok}"
+            )
+
+    # Cross-check with nmap http-headers script on linux-nas:80
+    _, nmap_out = run_cmd(["nmap", "-Pn", "-p", "80", "--script", "http-headers", "192.168.0.225"])
+    nmap_ok = "LabSim/synology-nas" in nmap_out
+    print(f"  [INFO] nmap http-headers cross-check on 192.168.0.225:80 ok={nmap_ok}")
+    return ok
+
+
+def check_ssh_probes(devices):
+    print("\n=== 10. SSH Auth Methods Verification (nmap ssh-auth-methods + banner) ===")
+    targets = [d for d in devices if d.get("ssh_probe")]
+    ok = True
+    for d in targets:
+        ip = d["ip"]
+        cfg = d["ssh_probe"]
+        port = cfg.get("port", 22)
+        exp_methods = [m.lower() for m in cfg.get("expected_methods", [])]
+        forbidden = [m.lower() for m in cfg.get("forbidden_methods", [])]
+        exp_banner = cfg.get("expected_banner")
+
+        _, nmap_out = run_cmd([
+            "nmap", "-Pn", "-p", str(port),
+            "--script", "ssh-auth-methods",
+            "--script-args", "ssh.user=labprobe",
+            ip,
+        ])
+        out_lower = nmap_out.lower()
+        script_supported = "supported authentication methods" in out_lower
+
+        if script_supported:
+            methods_ok = all(m in out_lower for m in exp_methods)
+            # Only check forbidden methods inside the ssh-auth-methods block
+            auth_section = out_lower.split("supported authentication methods", 1)[1].split("banner", 1)[0]
+            forbidden_ok = all(f not in auth_section for f in forbidden)
+            banner_ok = (not exp_banner) or (exp_banner.lower() in out_lower)
+            passed = methods_ok and forbidden_ok and banner_ok
+            detail = f"methods_ok={methods_ok} forbidden_ok={forbidden_ok} banner_ok={banner_ok}"
+        else:
+            # Fallback banner check if nmap build lacks libssh2
+            banner_line = ""
+            try:
+                with socket.create_connection((ip, port), timeout=2.0) as s:
+                    s.settimeout(2.0)
+                    banner_line = s.recv(256).decode("utf-8", errors="ignore").strip()
+            except OSError:
+                pass
+            passed = banner_line.startswith("SSH-2.0-")
+            detail = f"nmap_script_unavailable=true raw_banner={banner_line!r}"
+
+        if not passed:
+            ok = False
+        print(f"  [{'PASS' if passed else 'FAIL'}] {d['name']:16s} ({ip}:{port}) {detail}")
+    return ok
+
+
+def check_telnet_probes(devices):
+    print("\n=== 11. Telnet Verification (IAC login + silent Denon AVR) ===")
+    targets = [d for d in devices if d.get("telnet_probe")]
+    ok = True
+    for d in targets:
+        ip = d["ip"]
+        cfg = d["telnet_probe"]
+        port = cfg.get("port", 23)
+        mode = cfg.get("mode", "")
+
+        if mode == "iac_login":
+            passed = False
+            detail = ""
+            try:
+                with socket.create_connection((ip, port), timeout=2.0) as s:
+                    s.settimeout(1.5)
+                    raw_iac = s.recv(256)
+                    has_iac = (255 in raw_iac and 253 in raw_iac and 24 in raw_iac)
+                    # Reply WONT TERMINAL-TYPE (24), DONT ECHO (1), DONT SUPPRESS-GO-AHEAD (3)
+                    s.sendall(bytes([255, 252, 24, 255, 254, 1, 255, 254, 3]))
+                    banner = s.recv(1024).decode("utf-8", errors="ignore")
+                    has_banner = "Cisco IOS Software" in banner and "Username:" in banner
+                    passed = has_iac and has_banner
+                    detail = f"iac_ok={has_iac} banner_ok={has_banner}"
+            except OSError as e:
+                detail = f"error={e}"
+        elif mode == "denon_avr":
+            passed = False
+            detail = ""
+            try:
+                with socket.create_connection((ip, port), timeout=2.0) as s:
+                    s.settimeout(0.6)
+                    silent_connect = False
+                    try:
+                        chunk = s.recv(256)
+                        silent_connect = len(chunk) == 0
+                    except socket.timeout:
+                        silent_connect = True
+
+                    s.sendall(b"\r\n")
+                    silent_crlf = False
+                    try:
+                        chunk2 = s.recv(256)
+                        silent_crlf = len(chunk2) == 0
+                    except socket.timeout:
+                        silent_crlf = True
+
+                    s.settimeout(1.0)
+                    replies = {}
+                    for q in ("PW?", "ZM?", "SI?", "MV?"):
+                        s.sendall((q + "\r").encode("ascii"))
+                        time.sleep(0.1)
+                        replies[q] = s.recv(512).decode("ascii", errors="ignore").strip()
+
+                    pw_ok = "PWSTANDBY" in replies.get("PW?", "")
+                    zm_ok = "ZMOFF" in replies.get("ZM?", "")
+                    si_ok = "SITV" in replies.get("SI?", "")
+                    mv_ok = "MV575" in replies.get("MV?", "")
+                    passed = silent_connect and silent_crlf and pw_ok and zm_ok and si_ok and mv_ok
+                    detail = (
+                        f"silent_connect={silent_connect} silent_crlf={silent_crlf} "
+                        f"pw={pw_ok} zm={zm_ok} si={si_ok} mv={mv_ok}"
+                    )
+            except OSError as e:
+                detail = f"error={e}"
+        else:
+            passed = False
+            detail = f"unknown mode={mode}"
+
+        if not passed:
+            ok = False
+        print(f"  [{'PASS' if passed else 'FAIL'}] {d['name']:16s} ({ip}:{port}) mode={mode} {detail}")
+    return ok
+
+
 def main():
     with open("/app/ground_truth.json", "r", encoding="utf-8") as f:
         truth = json.load(f)
@@ -605,6 +834,9 @@ def main():
         ("mDNS", check_mdns(devices)),
         ("SNMP", check_snmp(devices)),
         ("Reverse DNS", check_rdns(devices)),
+        ("HTTP/HTTPS Probes", check_http_probes(devices)),
+        ("SSH Auth Methods", check_ssh_probes(devices)),
+        ("Telnet Banner/AVR", check_telnet_probes(devices)),
     ]
 
     print("\n=== SUMMARY ===")

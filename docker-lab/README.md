@@ -7,12 +7,12 @@ Entorno de simulación con 10 dispositivos "reales" en la LAN local (`192.168.0.
 | Dispositivo | IP | MAC | TTL | ICMP | Puertos TCP | Protocolos |
 |---|---|---|---:|---:|---|---|
 | `win-workstation` | `192.168.0.221` | `02:42:AC:10:00:01` | 128 | Sí | 445, 3389, 5357 | ICMP, TCP, NetBIOS (`WORKSTATION-01`), WSD (`pub:Computer`) |
-| `onvif-camera` | `192.168.0.222` | `02:42:AC:10:00:02` | 64 | **No** | 80, 554, 8080 | TCP, WSD ONVIF (`NetworkVideoTransmitter`, solo si `include_onvif=true`) |
-| `wsd-printer` | `192.168.0.223` | `02:42:AC:10:00:03` | 64 | Sí | 80, 443, 631, 9100 | ICMP, TCP, WSD (`PrintDeviceType`), mDNS (`_ipp._tcp`, `_http._tcp`) |
-| `smart-tv` | `192.168.0.224` | `02:42:AC:10:00:04` | 64 | Sí | 8008, 8443 | ICMP, SSDP (`MediaRenderer:1`, `dial:1`, XML Sony `BRAVIA-XR-55`), mDNS (`_googlecast._tcp`) |
-| `linux-nas` | `192.168.0.225` | `02:42:AC:10:00:05` | 64 | Sí | 22, 80, 443, 445, 5000 | ICMP, TCP, mDNS (`_smb`, `_ssh`, `_http`), SSDP (`ContentDirectory:1`), NetBIOS (`SYNOLOGY-NAS`), SNMPv1 (`labprivate`), Reverse DNS (`PTR` UDP 53) |
-| `cisco-switch` | `192.168.0.226` | `02:42:AC:10:00:06` | **255** | Sí | 22, 80, 443 | ICMP (TTL=255), TCP, SNMPv2c/v1 (`public`) |
-| `stealth-web` | `192.168.0.227` | `02:42:AC:10:00:07` | 64 | **No** | 80, 443 | **Solo TCP** (control) |
+| `onvif-camera` | `192.168.0.222` | `02:42:AC:10:00:02` | 64 | **No** | 80, 554, 8080 | TCP, WSD ONVIF (`NetworkVideoTransmitter`, solo si `include_onvif=true`), HTTP `405`→`GET` en `:8080` |
+| `wsd-printer` | `192.168.0.223` | `02:42:AC:10:00:03` | 64 | Sí | 80, 443, 631, 9100 | ICMP, TCP, WSD (`PrintDeviceType`), mDNS (`_ipp._tcp`, `_http._tcp`), HTTPS autofirmado en `:443` |
+| `smart-tv` | `192.168.0.224` | `02:42:AC:10:00:04` | 64 | Sí | 23, 8008, 8443 | ICMP, SSDP (`MediaRenderer:1`, `dial:1`, XML Sony `BRAVIA-XR-55`), mDNS (`_googlecast._tcp`), Telnet silencioso Denon/Marantz AVR en `:23`, HTTPS autofirmado en `:8443` |
+| `linux-nas` | `192.168.0.225` | `02:42:AC:10:00:05` | 64 | Sí | 22, 80, 443, 445, 5000 | ICMP, TCP, OpenSSH real (`publickey` + banner) en `:22`, HTTP `HEAD 200` en `:80`, HTTPS autofirmado en `:443`, mDNS (`_smb`, `_ssh`, `_http`), SSDP (`ContentDirectory:1`), NetBIOS (`SYNOLOGY-NAS`), SNMPv1 (`labprivate`), Reverse DNS (`PTR` UDP 53) |
+| `cisco-switch` | `192.168.0.226` | `02:42:AC:10:00:06` | **255** | Sí | 22, 23, 80, 443 | ICMP (TTL=255), TCP, OpenSSH real (`publickey`+`password`) en `:22`, Telnet IAC + ANSI + `Username:` en `:23`, HTTPS autofirmado en `:443`, SNMPv2c/v1 (`public`) |
+| `stealth-web` | `192.168.0.227` | `02:42:AC:10:00:07` | 64 | **No** | 80, 443 | **Solo TCP** (control), HTTP `301` → `https://` en `:80`, HTTPS autofirmado en `:443` |
 | `android-phone` | `192.168.0.228` | `02:42:AC:10:00:08` | 64 | Sí | — | ICMP, mDNS Quick Share (`_FC9F5ED42C8A._tcp`, nombre opaco `I1hDTUz8n14AAA` + TXT `n`) |
 | `apple-iphone` | `192.168.0.230` | `02:42:AC:10:00:09` | 64 | **No** | — | mDNS `_companion-link._tcp` (ignora `_services._dns-sd._udp.local`, TXT `rpMd=iPhone16,1`) |
 | `silent-ipad` | `192.168.0.231` | `02:42:AC:10:00:0A` | 64 | **No** | — | mDNS **solo Reverse `PTR`** (`.in-addr.arpa` -> `iPad-de-Lab.local`) |
@@ -63,9 +63,21 @@ Para ejecutar un único perfil rápido (por ejemplo, al tocar `WSDiscovery`):
 ./docker-lab/run_benchmark.sh --profile wsd_onvif_on
 ```
 
-Opciones útiles: `--skip-unit-tests`, `--skip-nmap`, `--keep-lab` (o `-PskipUnitTests=true`, `-PskipNmap=true`, `-PkeepLab=true`).
+Opciones útiles: `--probes-only` (solo `PortProbesInstrumentedTest` para puertos 22, 23 y HTTP/HTTPS), `--skip-unit-tests`, `--skip-nmap`, `--keep-lab` (o `-PskipUnitTests=true`, `-PskipNmap=true`, `-PkeepLab=true`).
 
 Los reportes se generan en `docker-lab/reports/latest_report.md`, `latest_report.json` e histórico acumulado en `history.csv` (ignorados por Git).
+
+### Pruebas específicas de sondas (HTTP/HTTPS, SSH 22, Telnet/AVR 23)
+- `linux-nas` (`192.168.0.225`): OpenSSH real (`publickey` + banner) en `:22`, HTTP `HEAD 200` en `:80`, HTTPS autofirmado en `:443` y `/description.xml` en `:5000`.
+- `cisco-switch` (`192.168.0.226`): OpenSSH real (`publickey` + `password`, sin banner) en `:22` y Telnet IAC + banner ANSI + `Username:` en `:23`.
+- `smart-tv` (`192.168.0.224`): Telnet silencioso Denon/Marantz AVR (`PW?`, `ZM?`, `SI?`, `MV?`) en `:23` y HTTPS autofirmado en `:8443`.
+- `onvif-camera` (`192.168.0.222`): HTTP que devuelve `405` a `HEAD` en `:8080` para validar el fallback automático a `GET`.
+- `stealth-web` (`192.168.0.227`): HTTP `301` → `https://192.168.0.227/` en `:80` (sin seguir redirección) y HTTPS autofirmado en `:443`.
+
+Para ejecutar únicamente las pruebas instrumentadas de sondas contra el laboratorio:
+```bash
+./docker-lab/run_benchmark.sh --probes-only
+```
 
 ### 5. Perfiles incluidos (`docker-lab/profiles/`)
 Todos los archivos JSON son **100 % compatibles** con el botón **Importar** de la configuración avanzada de la app:
