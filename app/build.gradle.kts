@@ -3,9 +3,9 @@ import java.util.Date
 import java.util.Locale
 import java.util.Properties
 
-fun gitCommitDate(): String {
+fun runGit(vararg args: String): String {
     return try {
-        val process = ProcessBuilder("git", "log", "-1", "--format=%cd", "--date=iso")
+        val process = ProcessBuilder(listOf("git") + args)
             .redirectErrorStream(true)
             .start()
         process.inputStream.bufferedReader().use { it.readText().trim() }
@@ -14,37 +14,22 @@ fun gitCommitDate(): String {
     }
 }
 
-val commitDate = gitCommitDate()
-// Parseamos la fecha ISO de Git → "2025-09-23 15:45:12 +0200"
+val commitDate = runGit("log", "-1", "--format=%cd", "--date=iso")
+val commitCount = runGit("rev-list", "--count", "HEAD").toIntOrNull() ?: 1
+
+// Parseamos la fecha ISO de Git → "2026-12-28 00:11:46 +0100"
 val sdfInput = SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", Locale.US)
-val sdfOutputDay = SimpleDateFormat("dd", Locale.US)
-val sdfOutputHour = SimpleDateFormat("HH", Locale.US)
+val sdfOutputYear = SimpleDateFormat("yy", Locale.US)
 val sdfOutputMonth = SimpleDateFormat("MM", Locale.US)
 
 val date = try {
     sdfInput.parse(commitDate)
 } catch (e: Exception) {
-    Date() // Usar Date() en lugar de null
-}
+    Date()
+} ?: Date()
 
-val monthMap = mapOf(
-    "09" to 7,
-    "10" to 8,
-    "11" to 9,
-    "12" to 10,
-    "01" to 11,
-    "02" to 12,
-    "03" to 1,
-    "04" to 2,
-    "05" to 3,
-    "06" to 4,
-    "07" to 5,
-    "08" to 6
-)
-
-val monthNumber = monthMap[sdfOutputMonth.format(date)] ?: 0
-val day = sdfOutputDay.format(date)
-val hour = sdfOutputHour.format(date)
+val year = sdfOutputYear.format(date)
+val month = sdfOutputMonth.format(date)
 
 val localProperties = Properties()
 val localPropertiesFile = rootProject.file("local.properties")
@@ -68,9 +53,9 @@ android {
         applicationId = "com.av19.netanalyzer"
         minSdk = 24
         targetSdk = 37
-        versionName = "$monthNumber.$day.$hour"
-        // VersionCode derivado de fecha (ej: 25092316)
-        versionCode = ("25${monthNumber.toString().padStart(2, '0')}$day$hour").toInt()
+        versionName = "$year.$month.$commitCount"
+        // VersionCode derivado de YYMM + total de commits (ej: 26120138)
+        versionCode = year.toInt() * 1_000_000 + month.toInt() * 10_000 + commitCount
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
