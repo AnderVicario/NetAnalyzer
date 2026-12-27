@@ -22,6 +22,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.util.Log;
 
 import androidx.annotation.Nullable;
 import androidx.core.app.NotificationCompat;
@@ -59,6 +60,7 @@ import java.util.List;
 import java.util.Map;
 
 public class ScanService extends Service {
+    private static final String TAG = "ScanService";
     private static final String CHANNEL_ID = "scan_channel";
     private static final int NOTIFICATION_ID = 1;
     private static final long NOTIFICATION_THROTTLE_MS = 500;
@@ -166,8 +168,7 @@ public class ScanService extends Service {
             }
         }
         final int totalMethods = methodProgressMap.size();
-
-        networkScanner.start(scanToken, new NetworkScanner.Callback() {
+        final NetworkScanner.Callback scanCallback = new NetworkScanner.Callback() {
             @Override
             public void onDiscoveryProgress(String methodName, int progressPercent) {
                 if (scanToken.isCancelled() || scanToken != cancellationToken) {
@@ -263,7 +264,28 @@ public class ScanService extends Service {
                 stopForegroundCompat();
                 stopSelf();
             }
-        });
+        };
+
+        new Thread(() -> {
+            if (scanToken.isCancelled() || scanToken != cancellationToken) {
+                return;
+            }
+            if (!PermissionManager.hasLocalNetworkAccess(this)
+                    || !PermissionManager.isLanSendPermitted(networkInfo.getGateway())) {
+                Log.w(TAG, "Local network access blocked by system (AppOps/EPERM)");
+                if (!scanToken.isCancelled() && scanToken == cancellationToken) {
+                    repository.setError(
+                            getString(R.string.scan_local_network_blocked_error),
+                            ScanState.Phase.DISCOVERY,
+                            "Local Network"
+                    );
+                }
+                stopForegroundCompat();
+                stopSelf();
+                return;
+            }
+            networkScanner.start(scanToken, scanCallback);
+        }).start();
     }
 
     private void cancelScan() {

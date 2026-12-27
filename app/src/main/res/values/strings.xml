@@ -299,4 +299,30 @@
     <string name="port_details_telnet_cmd_label">Command</string>
     <string name="port_details_telnet_cmd_hint">optional (e.g. PW?, help)</string>
     <string name="port_details_telnet_probe_failed">Telnet probe failed: %s</string>
+
+    <!-- Settings, Permissions & About -->
+    <string name="settings_about">About</string>
+    <string name="version">Version %1$s</string>
+    <string name="settings_key_saved">API key saved</string>
+    <string name="settings_key_cleared">API key cleared</string>
+    <string name="settings_permissions_section">Permissions</string>
+    <string name="settings_permissions_summary">%1$d / %2$d granted</string>
+    <string name="permissions_open_system_button">Open Android App Settings</string>
+    <string name="settings_perm_status_granted">Granted</string>
+    <string name="settings_perm_status_denied">Not granted</string>
+    <string name="settings_perm_status_blocked">Blocked by system</string>
+    <string name="settings_perm_granted_snackbar">%1$s granted</string>
+    <string name="settings_perm_open_system_settings">Grant %1$s in Android App Settings</string>
+    <string name="settings_perm_revoke_in_system">To disable %1$s, turn it off in Android App Settings</string>
+    <string name="settings_perm_local_network_compat_blocked">Local network access is blocked by Android compatibility settings. Enable it in App Settings or reinstall the app.</string>
+    <string name="scan_local_network_blocked_error">Local network access is blocked by Android. Check Local network permission or VPN/firewall settings.</string>
+
+    <string name="about_tagline">Rootless local network auditor for Android</string>
+    <string name="about_version_build">Version %1$s (build %2$d)</string>
+    <string name="about_description_title">What it does</string>
+    <string name="about_description_body">Multi-protocol LAN discovery (ARP, ICMP, TCP, mDNS, SSDP/UPnP, NetBIOS, WS-Discovery, SNMP, and Reverse DNS), concurrent NIO port scanning, and active HTTP/SSH/Telnet probes.</string>
+    <string name="about_privacy_title">Privacy &amp; local execution</string>
+    <string name="about_privacy_body">All network scanning runs locally on your device without root privileges. No telemetry is collected.</string>
+    <string name="about_libraries_title">Open-source libraries</string>
+    <string name="about_libraries_body">AndroidX &amp; Material Components · OkHttp · Gson · JSch</string>
 </resources>

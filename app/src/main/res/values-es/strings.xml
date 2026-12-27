@@ -286,4 +286,30 @@
     <string name="port_details_telnet_cmd_label">Comando</string>
     <string name="port_details_telnet_cmd_hint">opcional (ej. PW?, help)</string>
     <string name="port_details_telnet_probe_failed">Error al consultar Telnet: %s</string>
+
+    <!-- Ajustes, Permisos y Acerca de -->
+    <string name="settings_about">Acerca de</string>
+    <string name="version">Versión %1$s</string>
+    <string name="settings_key_saved">Clave API guardada</string>
+    <string name="settings_key_cleared">Clave API eliminada</string>
+    <string name="settings_permissions_section">Permisos</string>
+    <string name="settings_permissions_summary">%1$d / %2$d concedidos</string>
+    <string name="permissions_open_system_button">Abrir ajustes de la app en Android</string>
+    <string name="settings_perm_status_granted">Concedido</string>
+    <string name="settings_perm_status_denied">No concedido</string>
+    <string name="settings_perm_status_blocked">Bloqueado por el sistema</string>
+    <string name="settings_perm_granted_snackbar">%1$s concedido</string>
+    <string name="settings_perm_open_system_settings">Concede %1$s en los ajustes de la app de Android</string>
+    <string name="settings_perm_revoke_in_system">Para desactivar %1$s, revócalo en los ajustes de la app de Android</string>
+    <string name="settings_perm_local_network_compat_blocked">El acceso a la red local está bloqueado por ajustes de compatibilidad de Android. Actívalo en los ajustes de la app o reinstala la aplicación.</string>
+    <string name="scan_local_network_blocked_error">Android está bloqueando el acceso a la red local. Revisa el permiso de red local o los ajustes de VPN/cortafuegos.</string>
+
+    <string name="about_tagline">Auditor de redes locales sin root para Android</string>
+    <string name="about_version_build">Versión %1$s (compilación %2$d)</string>
+    <string name="about_description_title">Qué hace</string>
+    <string name="about_description_body">Descubrimiento LAN multiprotocolo (ARP, ICMP, TCP, mDNS, SSDP/UPnP, NetBIOS, WS-Discovery, SNMP y Reverse DNS), escaneo de puertos NIO concurrente y sondas activas HTTP/SSH/Telnet.</string>
+    <string name="about_privacy_title">Privacidad y ejecución local</string>
+    <string name="about_privacy_body">Todo el escaneo de red se ejecuta localmente en tu dispositivo sin necesidad de root. No se recopila telemetría.</string>
+    <string name="about_libraries_title">Librerías de código abierto</string>
+    <string name="about_libraries_body">AndroidX &amp; Material Components · OkHttp · Gson · JSch</string>
 </resources>

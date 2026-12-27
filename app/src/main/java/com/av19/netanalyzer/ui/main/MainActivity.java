@@ -60,7 +60,7 @@ public class MainActivity extends BaseActivity implements PermissionOnboardingDi
             if ((!PermissionManager.hasAllRuntimePermissions(this)
                     && !PermissionManager.hasCompletedOnboarding(this))
                     || !PermissionManager.hasLocalNetworkAccess(this)) {
-                showPermissionOnboarding(false);
+                showPermissionOnboarding(PermissionManager.isLocalNetworkBlockedByAppOp(this));
             }
         }
 
@@ -118,6 +118,14 @@ public class MainActivity extends BaseActivity implements PermissionOnboardingDi
         List<String> missing = PermissionManager.getMissingRuntimePermissions(this);
         if (missing.isEmpty()) {
             PermissionManager.setOnboardingCompleted(this, true);
+            return;
+        }
+        if (missing.size() == 1
+                && PermissionManager.PERMISSION_ACCESS_LOCAL_NETWORK.equals(missing.get(0))
+                && PermissionManager.isLocalNetworkBlockedByAppOp(this)) {
+            View root = findViewById(R.id.main);
+            SnackbarUtils.showWarning(root, this, getString(R.string.settings_perm_local_network_compat_blocked));
+            openAppPermissionSettings();
             return;
         }
         permissionLauncher.launch(missing.toArray(new String[0]));

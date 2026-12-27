@@ -93,6 +93,7 @@ public class HomeFragment extends Fragment implements ImportConfigDialogFragment
     private Handler timerHandler;
     private Runnable timerRunnable;
     private boolean timerRunning = false;
+    private String lastDisplayedErrorMessage = null;
 
     public HomeFragment() {
         super(R.layout.fragment_home);
@@ -223,6 +224,7 @@ public class HomeFragment extends Fragment implements ImportConfigDialogFragment
 
         switch (state.getStatus()) {
             case SCANNING:
+                lastDisplayedErrorMessage = null;
                 isScanning = true;
                 btnScan.setText("STOP");
                 updateProgressPanel(state);
@@ -250,6 +252,7 @@ public class HomeFragment extends Fragment implements ImportConfigDialogFragment
                 break;
 
             case COMPLETED:
+                lastDisplayedErrorMessage = null;
                 boolean wasScanning = isScanning;
                 isScanning = false;
                 lastBlipDeviceCount = 0;
@@ -263,7 +266,29 @@ public class HomeFragment extends Fragment implements ImportConfigDialogFragment
                 break;
 
             case ERROR:
+                isScanning = false;
+                lastBlipDeviceCount = 0;
+                btnScan.setText("SCAN");
+                hideProgressPanel();
+                stopButtonBreathing();
+                scanRadarView.stopScanning(false);
+                stopTimer();
+                viewModel.setScanStartTime(0);
+                loadLastScanSummary();
+                String errorMessage = state.getErrorMessage();
+                if (errorMessage != null && !errorMessage.isEmpty()
+                        && !errorMessage.equals(lastDisplayedErrorMessage)) {
+                    lastDisplayedErrorMessage = errorMessage;
+                    SnackbarUtils.showError(requireView(), requireContext(), errorMessage);
+                    if (!PermissionManager.hasLocalNetworkAccess(requireContext())
+                            && getActivity() instanceof MainActivity) {
+                        ((MainActivity) getActivity()).showPermissionOnboardingForLocalNetwork();
+                    }
+                }
+                break;
+
             case IDLE:
+                lastDisplayedErrorMessage = null;
                 isScanning = false;
                 lastBlipDeviceCount = 0;
                 btnScan.setText("SCAN");

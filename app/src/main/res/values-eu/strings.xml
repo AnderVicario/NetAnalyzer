@@ -285,4 +285,30 @@
     <string name="port_details_telnet_cmd_label">Komandoa</string>
     <string name="port_details_telnet_cmd_hint">aukerakoa (adib. PW?, help)</string>
     <string name="port_details_telnet_probe_failed">Errorea Telnet kontsultatzean: %s</string>
+
+    <!-- Ezarpenak, Baimenak eta Honi buruz -->
+    <string name="settings_about">Honi buruz</string>
+    <string name="version">%1$s bertsioa</string>
+    <string name="settings_key_saved">API giltza gordeta</string>
+    <string name="settings_key_cleared">API giltza ezabatuta</string>
+    <string name="settings_permissions_section">Baimenak</string>
+    <string name="settings_permissions_summary">%1$d / %2$d emanda</string>
+    <string name="permissions_open_system_button">Ireki Android-eko aplikazioaren ezarpenak</string>
+    <string name="settings_perm_status_granted">Emanda</string>
+    <string name="settings_perm_status_denied">Eman gabe</string>
+    <string name="settings_perm_status_blocked">Sistemak blokeatuta</string>
+    <string name="settings_perm_granted_snackbar">%1$s emanda</string>
+    <string name="settings_perm_open_system_settings">Eman %1$s Android-eko aplikazioaren ezarpenetan</string>
+    <string name="settings_perm_revoke_in_system">%1$s desgaitzeko, kendu Android-eko aplikazioaren ezarpenetan</string>
+    <string name="settings_perm_local_network_compat_blocked">Sare lokalerako sarbidea Android-en bateragarritasun ezarpenek blokeatuta dago. Gaitu aplikazioaren ezarpenetan edo berrinstalatu aplikazioa.</string>
+    <string name="scan_local_network_blocked_error">Android-ek sare lokalerako sarbidea blokeatzen ari da. Egiaztatu sare lokaleko baimena edo VPN/suebaki ezarpenak.</string>
+
+    <string name="about_tagline">Root gabeko sare lokalen auditorea Android-erako</string>
+    <string name="about_version_build">%1$s bertsioa (%2$d eraikuntza)</string>
+    <string name="about_description_title">Zer egiten duen</string>
+    <string name="about_description_body">Protokolo anitzeko LAN aurkikuntza (ARP, ICMP, TCP, mDNS, SSDP/UPnP, NetBIOS, WS-Discovery, SNMP eta Reverse DNS), NIO portu eskaneatze konkurrentea eta HTTP/SSH/Telnet proba aktiboak.</string>
+    <string name="about_privacy_title">Pribatutasuna eta exekuzio lokala</string>
+    <string name="about_privacy_body">Sare eskaneatze guztia lokalki egiten da zure gailuan root gabe. Ez da telemetriarik biltzen.</string>
+    <string name="about_libraries_title">Kode irekiko liburutegiak</string>
+    <string name="about_libraries_body">AndroidX &amp; Material Components · OkHttp · Gson · JSch</string>
 </resources>

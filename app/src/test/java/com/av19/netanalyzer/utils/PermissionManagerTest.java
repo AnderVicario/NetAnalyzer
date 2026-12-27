@@ -1,17 +1,26 @@
 package com.av19.netanalyzer.utils;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import android.Manifest;
+import android.app.Application;
 import android.content.Context;
+import android.system.ErrnoException;
+import android.system.OsConstants;
+
+import java.io.IOException;
+import java.net.SocketTimeoutException;
 
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
+import org.robolectric.Shadows;
+import org.robolectric.annotation.Config;
 
 import java.util.Arrays;
 import java.util.List;
@@ -84,5 +93,115 @@ public class PermissionManagerTest {
         assertTrue(PermissionManager.hasCompletedOnboarding(context));
         PermissionManager.setOnboardingCompleted(context, false);
         assertFalse(PermissionManager.hasCompletedOnboarding(context));
+    }
+
+    @Test
+    public void getVisiblePermissionGroups_android8To12_returnsLocationOnly() {
+        List<PermissionManager.PermissionGroup> expected = Arrays.asList(
+                PermissionManager.PermissionGroup.LOCATION
+        );
+        assertEquals(expected, PermissionManager.getVisiblePermissionGroups(26, 36));
+        assertEquals(expected, PermissionManager.getVisiblePermissionGroups(32, 36));
+    }
+
+    @Test
+    public void getVisiblePermissionGroups_android13To16_includesNearbyAndNotifications() {
+        List<PermissionManager.PermissionGroup> expected = Arrays.asList(
+                PermissionManager.PermissionGroup.LOCATION,
+                PermissionManager.PermissionGroup.NEARBY_WIFI,
+                PermissionManager.PermissionGroup.NOTIFICATIONS
+        );
+        assertEquals(expected, PermissionManager.getVisiblePermissionGroups(33, 36));
+        assertEquals(expected, PermissionManager.getVisiblePermissionGroups(36, 36));
+    }
+
+    @Test
+    public void getVisiblePermissionGroups_android17_includesLocalNetwork() {
+        List<PermissionManager.PermissionGroup> expected = Arrays.asList(
+                PermissionManager.PermissionGroup.LOCATION,
+                PermissionManager.PermissionGroup.NEARBY_WIFI,
+                PermissionManager.PermissionGroup.NOTIFICATIONS,
+                PermissionManager.PermissionGroup.LOCAL_NETWORK
+        );
+        assertEquals(expected, PermissionManager.getVisiblePermissionGroups(37, 36));
+        assertEquals(expected, PermissionManager.getVisiblePermissionGroups(37, 37));
+    }
+
+    @Test
+    public void getPermissionsForGroup_returnsExpectedPermissions() {
+        assertArrayEquals(
+                new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION},
+                PermissionManager.getPermissionsForGroup(PermissionManager.PermissionGroup.LOCATION)
+        );
+        assertArrayEquals(
+                new String[]{Manifest.permission.NEARBY_WIFI_DEVICES},
+                PermissionManager.getPermissionsForGroup(PermissionManager.PermissionGroup.NEARBY_WIFI)
+        );
+        assertArrayEquals(
+                new String[]{Manifest.permission.POST_NOTIFICATIONS},
+                PermissionManager.getPermissionsForGroup(PermissionManager.PermissionGroup.NOTIFICATIONS)
+        );
+        assertArrayEquals(
+                new String[]{PermissionManager.PERMISSION_ACCESS_LOCAL_NETWORK},
+                PermissionManager.getPermissionsForGroup(PermissionManager.PermissionGroup.LOCAL_NETWORK)
+        );
+    }
+
+    @Test
+    @Config(sdk = 34)
+    public void isGroupGranted_reflectsShadowGrantState() {
+        Application app = RuntimeEnvironment.getApplication();
+        assertFalse(PermissionManager.isGroupGranted(app, PermissionManager.PermissionGroup.LOCATION));
+        assertFalse(PermissionManager.isGroupGranted(app, PermissionManager.PermissionGroup.NEARBY_WIFI));
+        assertFalse(PermissionManager.isGroupGranted(app, PermissionManager.PermissionGroup.NOTIFICATIONS));
+
+        Shadows.shadowOf(app).grantPermissions(
+                Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.NEARBY_WIFI_DEVICES,
+                Manifest.permission.POST_NOTIFICATIONS
+        );
+
+        assertTrue(PermissionManager.isGroupGranted(app, PermissionManager.PermissionGroup.LOCATION));
+        assertTrue(PermissionManager.isGroupGranted(app, PermissionManager.PermissionGroup.NEARBY_WIFI));
+        assertTrue(PermissionManager.isGroupGranted(app, PermissionManager.PermissionGroup.NOTIFICATIONS));
+    }
+
+    @Test
+    public void isPermissionDeniedException_detectsEpermAndEaccesInCauseChain() {
+        assertTrue(PermissionManager.isPermissionDeniedException(
+                new ErrnoException("sendto", OsConstants.EPERM)));
+        assertTrue(PermissionManager.isPermissionDeniedException(
+                new ErrnoException("sendto", OsConstants.EACCES)));
+        assertTrue(PermissionManager.isPermissionDeniedException(
+                new IOException("wrapped", new ErrnoException("sendto", OsConstants.EPERM))));
+        assertTrue(PermissionManager.isPermissionDeniedException(
+                new IOException("sendto failed: EPERM (Operation not permitted)")));
+        assertTrue(PermissionManager.isPermissionDeniedException(
+                new IOException("connect failed: EACCES (Permission denied)")));
+
+        assertFalse(PermissionManager.isPermissionDeniedException(null));
+        assertFalse(PermissionManager.isPermissionDeniedException(new SocketTimeoutException("timed out")));
+        assertFalse(PermissionManager.isPermissionDeniedException(
+                new ErrnoException("connect", OsConstants.EHOSTUNREACH)));
+    }
+
+    @Test
+    @Config(sdk = 36)
+    public void hasLocalNetworkAccess_android16_ignoresAppOp() {
+        Application app = RuntimeEnvironment.getApplication();
+        assertTrue(PermissionManager.hasLocalNetworkAccess(app));
+        assertFalse(PermissionManager.isLocalNetworkBlockedByAppOp(app));
+    }
+
+    @Test
+    @Config(sdk = 34)
+    public void isLocalNetworkAppOpDenied_underAndroid17_returnsFalse() {
+        Application app = RuntimeEnvironment.getApplication();
+        assertFalse(PermissionManager.isLocalNetworkAppOpDenied(app));
+    }
+
+    @Test
+    public void isLanSendPermitted_returnsTrueForLoopback() {
+        assertTrue(PermissionManager.isLanSendPermitted("127.0.0.1"));
     }
 }
