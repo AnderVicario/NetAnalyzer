@@ -6,8 +6,10 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import android.Manifest;
+import android.app.AppOpsManager;
 import android.app.Application;
 import android.content.Context;
+import android.os.Process;
 import android.system.ErrnoException;
 import android.system.OsConstants;
 
@@ -60,11 +62,11 @@ public class PermissionManagerTest {
     }
 
     @Test
-    public void getRequiredRuntimePermissions_android17Targeting36_includesLocalNetworkPermission() {
+    public void getRequiredRuntimePermissions_android17Targeting36_excludesLocalNetworkPermission() {
         List<String> perms = PermissionManager.getRequiredRuntimePermissions(37, 36);
         assertTrue(perms.contains(Manifest.permission.NEARBY_WIFI_DEVICES));
         assertTrue(perms.contains(Manifest.permission.POST_NOTIFICATIONS));
-        assertTrue(perms.contains(PermissionManager.PERMISSION_ACCESS_LOCAL_NETWORK));
+        assertFalse(perms.contains(Manifest.permission.ACCESS_LOCAL_NETWORK));
     }
 
     @Test
@@ -74,14 +76,14 @@ public class PermissionManagerTest {
         assertTrue(perms.contains(Manifest.permission.ACCESS_COARSE_LOCATION));
         assertTrue(perms.contains(Manifest.permission.NEARBY_WIFI_DEVICES));
         assertTrue(perms.contains(Manifest.permission.POST_NOTIFICATIONS));
-        assertTrue(perms.contains(PermissionManager.PERMISSION_ACCESS_LOCAL_NETWORK));
+        assertTrue(perms.contains(Manifest.permission.ACCESS_LOCAL_NETWORK));
     }
 
     @Test
-    public void requiresLocalNetworkRuntimePermission_checksSdkInt() {
+    public void requiresLocalNetworkRuntimePermission_requiresBothSdkAndTarget37() {
         assertFalse(PermissionManager.requiresLocalNetworkRuntimePermission(36, 36));
         assertFalse(PermissionManager.requiresLocalNetworkRuntimePermission(36, 37));
-        assertTrue(PermissionManager.requiresLocalNetworkRuntimePermission(37, 36));
+        assertFalse(PermissionManager.requiresLocalNetworkRuntimePermission(37, 36));
         assertTrue(PermissionManager.requiresLocalNetworkRuntimePermission(37, 37));
         assertTrue(PermissionManager.requiresLocalNetworkRuntimePermission(38, 37));
     }
@@ -117,14 +119,19 @@ public class PermissionManagerTest {
 
     @Test
     public void getVisiblePermissionGroups_android17_includesLocalNetwork() {
-        List<PermissionManager.PermissionGroup> expected = Arrays.asList(
+        List<PermissionManager.PermissionGroup> expectedTargeting36 = Arrays.asList(
+                PermissionManager.PermissionGroup.LOCATION,
+                PermissionManager.PermissionGroup.NEARBY_WIFI,
+                PermissionManager.PermissionGroup.NOTIFICATIONS
+        );
+        List<PermissionManager.PermissionGroup> expectedTargeting37 = Arrays.asList(
                 PermissionManager.PermissionGroup.LOCATION,
                 PermissionManager.PermissionGroup.NEARBY_WIFI,
                 PermissionManager.PermissionGroup.NOTIFICATIONS,
                 PermissionManager.PermissionGroup.LOCAL_NETWORK
         );
-        assertEquals(expected, PermissionManager.getVisiblePermissionGroups(37, 36));
-        assertEquals(expected, PermissionManager.getVisiblePermissionGroups(37, 37));
+        assertEquals(expectedTargeting36, PermissionManager.getVisiblePermissionGroups(37, 36));
+        assertEquals(expectedTargeting37, PermissionManager.getVisiblePermissionGroups(37, 37));
     }
 
     @Test
@@ -198,6 +205,40 @@ public class PermissionManagerTest {
     public void isLocalNetworkAppOpDenied_underAndroid17_returnsFalse() {
         Application app = RuntimeEnvironment.getApplication();
         assertFalse(PermissionManager.isLocalNetworkAppOpDenied(app));
+    }
+
+    @Test
+    @Config(sdk = 37)
+    public void hasLocalNetworkAccess_android17_checksPermissionAndAppOp() {
+        Application app = RuntimeEnvironment.getApplication();
+        AppOpsManager appOps = (AppOpsManager) app.getSystemService(Context.APP_OPS_SERVICE);
+
+        assertFalse(PermissionManager.hasLocalNetworkAccess(app));
+        assertFalse(PermissionManager.isLocalNetworkBlockedByAppOp(app));
+
+        Shadows.shadowOf(app).grantPermissions(Manifest.permission.ACCESS_LOCAL_NETWORK);
+        assertTrue(PermissionManager.hasLocalNetworkAccess(app));
+        assertFalse(PermissionManager.isLocalNetworkBlockedByAppOp(app));
+
+        Shadows.shadowOf(appOps).setMode(
+                PermissionManager.OP_ACCESS_LOCAL_NETWORK,
+                Process.myUid(),
+                app.getPackageName(),
+                AppOpsManager.MODE_IGNORED
+        );
+        assertTrue(PermissionManager.isLocalNetworkBlockedByAppOp(app));
+        assertFalse(PermissionManager.hasLocalNetworkAccess(app));
+        assertTrue(PermissionManager.getMissingRuntimePermissions(app)
+                .contains(Manifest.permission.ACCESS_LOCAL_NETWORK));
+
+        Shadows.shadowOf(appOps).setMode(
+                PermissionManager.OP_ACCESS_LOCAL_NETWORK,
+                Process.myUid(),
+                app.getPackageName(),
+                AppOpsManager.MODE_ALLOWED
+        );
+        assertTrue(PermissionManager.hasLocalNetworkAccess(app));
+        assertFalse(PermissionManager.isLocalNetworkBlockedByAppOp(app));
     }
 
     @Test

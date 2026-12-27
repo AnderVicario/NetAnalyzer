@@ -25,7 +25,7 @@ import java.util.List;
  */
 public final class PermissionManager {
 
-    public static final String PERMISSION_ACCESS_LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK";
+    public static final String PERMISSION_ACCESS_LOCAL_NETWORK = Manifest.permission.ACCESS_LOCAL_NETWORK;
     public static final String OP_ACCESS_LOCAL_NETWORK = "android:access_local_network";
     public static final int API_ANDROID_13 = 33;
     public static final int API_ANDROID_17 = 37;
@@ -116,7 +116,7 @@ public final class PermissionManager {
     }
 
     public static boolean requiresLocalNetworkRuntimePermission(int sdkInt, int targetSdkInt) {
-        return sdkInt >= API_ANDROID_17;
+        return sdkInt >= API_ANDROID_17 && targetSdkInt >= API_ANDROID_17;
     }
 
     public static boolean isAndroid17OrHigher(int sdkInt) {

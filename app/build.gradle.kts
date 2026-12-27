@@ -61,7 +61,7 @@ plugins {
 android {
     namespace = "com.av19.netanalyzer"
     compileSdk {
-        version = release(36)
+        version = release(37)
     }
 
     defaultConfig {

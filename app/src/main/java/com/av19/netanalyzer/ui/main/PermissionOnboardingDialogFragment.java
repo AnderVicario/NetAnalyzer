@@ -97,7 +97,12 @@ public class PermissionOnboardingDialogFragment extends DialogFragment {
 
         rowNearby.setVisibility(sdkInt >= PermissionManager.API_ANDROID_13 ? View.VISIBLE : View.GONE);
         rowNotifications.setVisibility(sdkInt >= PermissionManager.API_ANDROID_13 ? View.VISIBLE : View.GONE);
-        rowLocalNetwork.setVisibility(PermissionManager.isAndroid17OrHigher(sdkInt) ? View.VISIBLE : View.GONE);
+        rowLocalNetwork.setVisibility(
+                PermissionManager.requiresLocalNetworkRuntimePermission(
+                        sdkInt,
+                        PermissionManager.getTargetSdk(requireContext())
+                ) ? View.VISIBLE : View.GONE
+        );
 
         boolean showSettings = getArguments() != null && getArguments().getBoolean(ARG_SHOW_SETTINGS, false);
         Button btnOpenSettings = root.findViewById(R.id.btn_open_settings);
