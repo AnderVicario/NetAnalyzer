@@ -1,0 +1,121 @@
+name: Android Compatibility Tests
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+jobs:
+  compatibility-tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        api-level: [24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37]
+        target: [google_apis]
+        arch: [x86_64]
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Start simulated HTTP/TCP target servers (ports 8080, 8081)
+        run: |
+          python3 - <<'EOF' &
+          import http.server, threading, socketserver
+
+          class SimHandler(http.server.BaseHTTPRequestHandler):
+              def do_GET(self):
+                  body = b"NetAnalyzer CI target\n"
+                  self.send_response(200)
+                  self.send_header("Server", "NetAnalyzer-CI-Sim/1.0")
+                  self.send_header("Content-Type", "text/plain")
+                  self.send_header("Content-Length", str(len(body)))
+                  self.end_headers()
+                  self.wfile.write(body)
+              def do_HEAD(self):
+                  self.send_response(200)
+                  self.send_header("Server", "NetAnalyzer-CI-Sim/1.0")
+                  self.send_header("Content-Type", "text/plain")
+                  self.end_headers()
+              def log_message(self, format, *args):
+                  pass
+
+          class ReusableThreadingTCPServer(socketserver.ThreadingTCPServer):
+              allow_reuse_address = True
+              daemon_threads = True
+
+          def serve(port):
+              with ReusableThreadingTCPServer(("127.0.0.1", port), SimHandler) as httpd:
+                  httpd.serve_forever()
+
+          t1 = threading.Thread(target=serve, args=(8080,), daemon=True)
+          t2 = threading.Thread(target=serve, args=(8081,), daemon=True)
+          t1.start()
+          t2.start()
+          t1.join()
+          EOF
+          echo $! > /tmp/ci_sim_server.pid
+          for port in 8080 8081; do
+            for i in $(seq 1 20); do
+              if curl -sf -I "http://127.0.0.1:${port}/" >/dev/null; then
+                echo "Mock server listening on 127.0.0.1:${port}"
+                break
+              fi
+              sleep 0.5
+            done
+          done
+
+      - name: Run real compatibility scan on API ${{ matrix.api-level }}
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api-level }}
+          target: ${{ matrix.target }}
+          arch: ${{ matrix.arch }}
+          profile: Nexus 6
+          emulator-options: -no-window -no-snapshot -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          emulator-boot-timeout: 900
+          disable-animations: true
+          script: |
+            ./gradlew connectedDebugAndroidTest --stacktrace \
+              -Pandroid.testInstrumentationRunnerArguments.class=com.av19.netanalyzer.CiCompatibilityInstrumentedTest \
+              -Pandroid.testInstrumentationRunnerArguments.expectedHost=10.0.2.2 \
+              -Pandroid.testInstrumentationRunnerArguments.expectedPorts=8080,8081 \
+              -Pandroid.testInstrumentationRunnerArguments.minDevices=1
+
+      - name: Stop simulated target servers
+        if: always()
+        run: |
+          if [ -f /tmp/ci_sim_server.pid ]; then
+            kill "$(cat /tmp/ci_sim_server.pid)" 2>/dev/null || true
+          fi
+
+      - name: Upload test results (API ${{ matrix.api-level }})
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: compat-test-results-api-${{ matrix.api-level }}
+          path: app/build/reports/androidTests/connected/
+
+      - name: Upload logcat (API ${{ matrix.api-level }})
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: compat-logcat-api-${{ matrix.api-level }}
+          path: /home/runner/work/_temp/android-emulator/logcat*.log
