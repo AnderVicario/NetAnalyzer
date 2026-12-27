@@ -17,6 +17,9 @@ import okhttp3.Response;
 
 public class OpenRouterApiClient {
 
+    /** Feature flag: disabled until AI enrichment is re-enabled in a future release. */
+    public static final boolean ENABLED = false;
+
     private static final String TAG = "OpenRouterApiClient";
     private static final String BASE_URL = "https://openrouter.ai/api/v1/chat/completions";
     private static final String MODEL = "@preset/upnp-ssdp-device-parser";
@@ -57,6 +60,9 @@ public class OpenRouterApiClient {
     }
 
     public static JSONObject parseDeviceInfoSync(String rawDeviceInfo, CancellationToken cancelToken) throws JSONException {
+        if (!ENABLED) {
+            return null;
+        }
         if (cancelToken != null && cancelToken.isCancelled()) {
             return null;
         }
@@ -142,6 +148,9 @@ public class OpenRouterApiClient {
     }
 
     public static boolean hasToken() {
+        if (!ENABLED) {
+            return false;
+        }
         if (appContext == null) {
             Log.w(TAG, "hasToken called but appContext is null");
             return false;
