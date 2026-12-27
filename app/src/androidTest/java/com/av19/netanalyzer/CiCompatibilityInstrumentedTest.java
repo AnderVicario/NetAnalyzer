@@ -1,0 +1,237 @@
+package com.av19.netanalyzer;
+
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
+
+import android.content.Context;
+import android.content.Intent;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.Log;
+
+import androidx.lifecycle.Observer;
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.platform.app.InstrumentationRegistry;
+
+import com.av19.netanalyzer.data.DeviceInfo;
+import com.av19.netanalyzer.data.ScanState;
+import com.av19.netanalyzer.repository.ScanRepository;
+import com.av19.netanalyzer.service.ScanService;
+import com.av19.netanalyzer.ui.main.MainActivity;
+import com.av19.netanalyzer.utils.PreferencesManager;
+
+import org.junit.Test;
+import org.junit.runner.RunWith;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+
+/**
+ * End-to-end compatibility test designed for GitHub Actions Android emulators (API 24–37).
+ * Grants all runtime permissions automatically, launches MainActivity, runs the real ScanService
+ * (no FakeDiscovery) using TCP discovery against the emulator subnet (10.0.2.0/24), and verifies
+ * that the real simulated host (default 10.0.2.2) and its open ports are discovered.
+ */
+@RunWith(AndroidJUnit4.class)
+public class CiCompatibilityInstrumentedTest {
+
+    private static final String TAG = "CI_COMPAT";
+    private static final long SCAN_TIMEOUT_SEC = 120;
+
+    @Test
+    public void realTcpScanDetectsExpectedHostAndPorts() throws Exception {
+        Context targetContext = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        Bundle args = InstrumentationRegistry.getArguments();
+
+        String expectedHost = args.getString("expectedHost", "10.0.2.2").trim();
+        String expectedPortsRaw = args.getString("expectedPorts", "8080,8081").trim();
+        int minDevices = parseIntArg(args.getString("minDevices", "1"), 1);
+        List<Integer> expectedPorts = parsePorts(expectedPortsRaw);
+
+        assertTrue("expectedPorts must contain at least one valid port", !expectedPorts.isEmpty());
+
+        grantRuntimePermissions(targetContext);
+        launchMainActivity(targetContext);
+        Thread.sleep(1500);
+
+        PreferencesManager pm = new PreferencesManager(targetContext);
+        pm.setScanLevel("100");
+        pm.setActiveMethods(Collections.singletonList("TCP"));
+        pm.setMethodParam("tcp", "threads", "40");
+        pm.setMethodParam("tcp", "ports", buildTcpPortsJson(expectedPorts, 400));
+
+        Handler mainHandler = new Handler(Looper.getMainLooper());
+        ScanRepository repo = ScanRepository.getInstance();
+
+        CountDownLatch resetLatch = new CountDownLatch(1);
+        mainHandler.post(() -> {
+            repo.reset();
+            resetLatch.countDown();
+        });
+        assertTrue("Timed out resetting ScanRepository", resetLatch.await(5, TimeUnit.SECONDS));
+        Thread.sleep(300);
+
+        CountDownLatch scanLatch = new CountDownLatch(1);
+        AtomicReference<ScanState> finalStateRef = new AtomicReference<>();
+
+        Observer<ScanState> observer = state -> {
+            if (state == null) return;
+            ScanState.Status status = state.getStatus();
+            if (status == ScanState.Status.COMPLETED || status == ScanState.Status.ERROR) {
+                finalStateRef.set(state);
+                scanLatch.countDown();
+            }
+        };
+
+        CountDownLatch observerReady = new CountDownLatch(1);
+        mainHandler.post(() -> {
+            repo.getScanState().observeForever(observer);
+            observerReady.countDown();
+        });
+        assertTrue("Timed out attaching observer", observerReady.await(5, TimeUnit.SECONDS));
+
+        try {
+            Intent intent = new Intent(targetContext, ScanService.class);
+            intent.putExtra("SCAN_METHOD", "TCP");
+            intent.putExtra("SCAN_LEVEL", "100");
+
+            Log.i(TAG, "Starting real ScanService on API " + Build.VERSION.SDK_INT
+                    + " expecting host=" + expectedHost + " ports=" + expectedPorts);
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                targetContext.startForegroundService(intent);
+            } else {
+                targetContext.startService(intent);
+            }
+
+            boolean completed = scanLatch.await(SCAN_TIMEOUT_SEC, TimeUnit.SECONDS);
+            if (!completed) {
+                Intent stopIntent = new Intent(targetContext, ScanService.class);
+                stopIntent.setAction("STOP_SCAN");
+                targetContext.startService(stopIntent);
+                throw new AssertionError("Scan timed out after " + SCAN_TIMEOUT_SEC + "s on API " + Build.VERSION.SDK_INT);
+            }
+
+            ScanState finalState = finalStateRef.get();
+            assertNotNull("Final scan state was null", finalState);
+            assertTrue("Scan ended with ERROR: " + finalState.getErrorMessage(),
+                    finalState.getStatus() == ScanState.Status.COMPLETED);
+
+            List<DeviceInfo> devices = finalState.getDevices();
+            assertNotNull("Discovered devices list was null", devices);
+
+            Log.i(TAG, "Scan completed. Found " + devices.size() + " device(s):");
+            DeviceInfo matchedHost = null;
+            for (DeviceInfo device : devices) {
+                Log.i(TAG, "  - ip=" + device.getIp()
+                        + " ports=" + device.getOpenPorts()
+                        + " hostname=" + (device.getHostname() != null ? device.getHostname().getValue() : null)
+                        + " extra=" + device.getExtraDetails());
+                if (expectedHost.equals(device.getIp())) {
+                    matchedHost = device;
+                }
+            }
+
+            assertTrue("Expected at least " + minDevices + " device(s), found " + devices.size(),
+                    devices.size() >= minDevices);
+            assertNotNull("Expected host " + expectedHost + " was not discovered. Found: " + formatIps(devices),
+                    matchedHost);
+
+            List<Integer> openPorts = matchedHost.getOpenPorts() != null
+                    ? matchedHost.getOpenPorts()
+                    : Collections.emptyList();
+            Set<Integer> openPortSet = new HashSet<>(openPorts);
+
+            List<Integer> missingPorts = new ArrayList<>();
+            for (int port : expectedPorts) {
+                if (!openPortSet.contains(port)) {
+                    missingPorts.add(port);
+                }
+            }
+            assertTrue("Host " + expectedHost + " missing expected open ports " + missingPorts
+                    + ". Discovered ports: " + openPorts, missingPorts.isEmpty());
+        } finally {
+            CountDownLatch removeLatch = new CountDownLatch(1);
+            mainHandler.post(() -> {
+                repo.getScanState().removeObserver(observer);
+                removeLatch.countDown();
+            });
+            removeLatch.await(5, TimeUnit.SECONDS);
+        }
+    }
+
+    private void grantRuntimePermissions(Context targetContext) {
+        String pkg = targetContext.getPackageName();
+        String[] permissions = {
+                "android.permission.ACCESS_FINE_LOCATION",
+                "android.permission.ACCESS_COARSE_LOCATION",
+                "android.permission.POST_NOTIFICATIONS",
+                "android.permission.NEARBY_WIFI_DEVICES",
+                "android.permission.ACCESS_LOCAL_NETWORK"
+        };
+        for (String permission : permissions) {
+            try {
+                InstrumentationRegistry.getInstrumentation()
+                        .getUiAutomation()
+                        .grantRuntimePermission(pkg, permission);
+            } catch (Throwable ignored) {
+                // Permission may not exist on older API levels.
+            }
+        }
+    }
+
+    private void launchMainActivity(Context targetContext) {
+        Intent launch = new Intent(targetContext, MainActivity.class);
+        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        targetContext.startActivity(launch);
+    }
+
+    private static List<Integer> parsePorts(String raw) {
+        List<Integer> ports = new ArrayList<>();
+        if (raw == null || raw.isEmpty()) {
+            return ports;
+        }
+        for (String part : raw.split(",")) {
+            String trimmed = part.trim();
+            if (trimmed.isEmpty()) continue;
+            ports.add(Integer.parseInt(trimmed));
+        }
+        return ports;
+    }
+
+    private static String buildTcpPortsJson(List<Integer> ports, int timeoutMs) {
+        StringBuilder sb = new StringBuilder("[");
+        for (int i = 0; i < ports.size(); i++) {
+            if (i > 0) sb.append(",");
+            sb.append("{\"port\":").append(ports.get(i))
+                    .append(",\"timeout\":").append(timeoutMs)
+                    .append("}");
+        }
+        sb.append("]");
+        return sb.toString();
+    }
+
+    private static int parseIntArg(String raw, int fallback) {
+        try {
+            return Integer.parseInt(raw.trim());
+        } catch (Exception e) {
+            return fallback;
+        }
+    }
+
+    private static String formatIps(List<DeviceInfo> devices) {
+        List<String> ips = new ArrayList<>();
+        for (DeviceInfo d : devices) {
+            ips.add(d.getIp());
+        }
+        return ips.toString();
+    }
+}
