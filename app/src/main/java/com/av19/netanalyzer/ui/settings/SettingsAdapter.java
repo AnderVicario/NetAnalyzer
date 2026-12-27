@@ -91,13 +91,14 @@ public class SettingsAdapter extends RecyclerView.Adapter<SettingsAdapter.ViewHo
     private void configSwitch(ViewHolder holder, SettingsItem item, int position) {
         holder.settingSwitch.setVisibility(View.VISIBLE);
         holder.accessoryImageView.setVisibility(View.GONE);
+        holder.editText.setVisibility(View.GONE);
         holder.buttonPanel.setBackgroundResource(R.drawable.round_button_36);
 
         boolean switchValue = getSwitchValueFromPreferences(item);
+        holder.settingSwitch.setOnCheckedChangeListener(null);
         holder.settingSwitch.setChecked(switchValue);
         item.setSwitchValue(switchValue);
 
-        holder.settingSwitch.setOnCheckedChangeListener(null);
         holder.settingSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
             item.setSwitchValue(isChecked);
             saveSwitchValueToPreferences(item, isChecked);
@@ -115,7 +116,8 @@ public class SettingsAdapter extends RecyclerView.Adapter<SettingsAdapter.ViewHo
 
     private void configNavigation(ViewHolder holder, SettingsItem item, int position) {
         holder.settingSwitch.setVisibility(View.GONE);
-        holder.accessoryImageView.setVisibility(View.VISIBLE);
+        holder.accessoryImageView.setVisibility(View.GONE);
+        holder.editText.setVisibility(View.GONE);
         holder.buttonPanel.setBackgroundResource(R.drawable.round_button_selector_36);
         holder.buttonPanel.setOnClickListener(v -> {
             if (listener != null) listener.onSettingClicked(item, position);

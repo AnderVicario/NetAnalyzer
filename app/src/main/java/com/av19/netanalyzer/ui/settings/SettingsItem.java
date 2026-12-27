@@ -30,8 +30,6 @@ public class SettingsItem {
         this.settingKey = settingKey;
     }
 
-    // Constructor para items con edit text
-
     // Constructor para items con opciones
     public SettingsItem(int iconRes, String title, String subtitle, Type type,
                         String[] options, String[] optionValues, String settingKey, int selectedOptionIndex) {

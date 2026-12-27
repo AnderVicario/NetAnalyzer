@@ -49,6 +49,14 @@
 
         <activity android:name=".ui.home.NetworkDetailsActivity" />
 
+        <activity
+            android:name=".ui.settings.AboutActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".ui.settings.PermissionsActivity"
+            android:exported="false" />
+
         <!-- Scan Service with foreground service type -->
         <service
             android:name=".service.ScanService"

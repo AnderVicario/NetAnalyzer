@@ -5,11 +5,11 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -19,12 +19,16 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.av19.netanalyzer.R;
+import com.av19.netanalyzer.utils.PermissionManager;
 import com.av19.netanalyzer.utils.SnackbarUtils;
 
 import java.util.ArrayList;
 import java.util.List;
 
 public class SettingsFragment extends Fragment implements SettingsAdapter.OnSettingClickListener {
+
+    private static final String KEY_PERMISSIONS = "permissions";
+    private static final String KEY_ABOUT = "about";
 
     private RecyclerView recyclerView;
     private SettingsAdapter adapter;
@@ -46,6 +50,12 @@ public class SettingsFragment extends Fragment implements SettingsAdapter.OnSett
         setupSettings();
     }
 
+    @Override
+    public void onResume() {
+        super.onResume();
+        refreshPermissionsSummary();
+    }
+
     private void initViews(View view) {
         recyclerView = view.findViewById(R.id.recyclerViewSettings);
         recyclerView.setLayoutManager(new LinearLayoutManager(requireContext()));
@@ -54,26 +64,12 @@ public class SettingsFragment extends Fragment implements SettingsAdapter.OnSett
     private void setupSettings() {
         settingsList = new ArrayList<>();
 
-        // Obtener preferencias actuales (solo para mostrar estado inicial)
         String currentTheme = prefs.getString("tema", "auto");
         String currentLanguage = prefs.getString("idioma", "es");
-        boolean locationEnabled = prefs.getBoolean("ubicacion_habilitada", false);
-        String open_router_api_key = prefs.getString("open_router_api_key", "");
-        boolean isEmptyAPIKey = open_router_api_key.isEmpty();
         String versionName = getVersionName();
 
         int themeIndex = getIndexForTheme(currentTheme);
         int languageIndex = getIndexForLanguage(currentLanguage);
-
-        // Item Ubicación (Switch)
-        /*settingsList.add(new SettingsItem(
-                R.drawable.ic_location,
-                getString(R.string.settings_location),
-                getString(R.string.settings_location_description),
-                SettingsItem.Type.SWITCH,
-                locationEnabled,
-                "ubicacion"
-        ));*/
 
         // Item Tema (INFO con opciones)
         settingsList.add(new SettingsItem(
@@ -82,23 +78,14 @@ public class SettingsFragment extends Fragment implements SettingsAdapter.OnSett
                 getThemeOptionText(themeIndex),
                 SettingsItem.Type.INFO,
                 new String[]{
-                        getString(R.string.settings_theme_default),  // "Sistema"
-                        getString(R.string.settings_theme_light),    // "Claro"
-                        getString(R.string.settings_theme_dark),     // "Oscuro"
-                        getString(R.string.settings_theme_amoled)     // "Ocean"  ← NUEVO
+                        getString(R.string.settings_theme_default),
+                        getString(R.string.settings_theme_light),
+                        getString(R.string.settings_theme_dark),
+                        getString(R.string.settings_theme_amoled)
                 },
                 new String[]{"auto", "light", "dark", "amoled"},
                 "tema",
                 themeIndex
-        ));
-
-        settingsList.add(new SettingsItem(
-                R.drawable.ic_key,
-                getString(R.string.settings_key),
-                getThemeOptionText(isEmptyAPIKey),
-                SettingsItem.Type.KEY,
-                open_router_api_key,
-                "open_router_api_key"
         ));
 
         // Item Idioma (INFO con opciones)
@@ -117,24 +104,62 @@ public class SettingsFragment extends Fragment implements SettingsAdapter.OnSett
                 languageIndex
         ));
 
+        // Item Permisos (NAVIGATION)
+        settingsList.add(new SettingsItem(
+                R.drawable.ic_permissions,
+                getString(R.string.settings_permissions_section),
+                getPermissionsSummary(),
+                SettingsItem.Type.NAVIGATION,
+                (String) null,
+                KEY_PERMISSIONS
+        ));
+
         // Item Acerca de (NAVIGATION)
-        /*settingsList.add(new SettingsItem(
+        settingsList.add(new SettingsItem(
                 R.drawable.ic_about,
                 getString(R.string.settings_about),
                 getString(R.string.version, versionName),
                 SettingsItem.Type.NAVIGATION,
-                null,
-                "acerca de"
-        ));*/
+                (String) null,
+                KEY_ABOUT
+        ));
 
         adapter = new SettingsAdapter(settingsList, this, requireContext());
         recyclerView.setAdapter(adapter);
     }
 
+    private String getPermissionsSummary() {
+        Context ctx = requireContext();
+        List<PermissionManager.PermissionGroup> groups =
+                PermissionManager.getVisiblePermissionGroups(Build.VERSION.SDK_INT, PermissionManager.getTargetSdk(ctx));
+        int grantedCount = 0;
+        for (PermissionManager.PermissionGroup group : groups) {
+            if (PermissionManager.isGroupGranted(ctx, group)) {
+                grantedCount++;
+            }
+        }
+        return getString(R.string.settings_permissions_summary, grantedCount, groups.size());
+    }
+
+    private void refreshPermissionsSummary() {
+        if (!isAdded() || settingsList == null || adapter == null) return;
+        String summary = getPermissionsSummary();
+        for (int i = 0; i < settingsList.size(); i++) {
+            SettingsItem item = settingsList.get(i);
+            if (KEY_PERMISSIONS.equals(item.getSettingKey())) {
+                if (!summary.equals(item.getSubtitle())) {
+                    item.setSubtitle(summary);
+                    adapter.notifyItemChanged(i);
+                }
+                return;
+            }
+        }
+    }
+
     private String getVersionName() {
         try {
             PackageInfo pInfo = requireContext().getPackageManager().getPackageInfo(requireContext().getPackageName(), 0);
-            return pInfo.versionName;
+            return pInfo.versionName != null ? pInfo.versionName : "1.0.0";
         } catch (PackageManager.NameNotFoundException e) {
             return "1.0.0";
         }
@@ -181,13 +206,6 @@ public class SettingsFragment extends Fragment implements SettingsAdapter.OnSett
         }
     }
 
-    private String getThemeOptionText(boolean empty) {
-        if (empty) {
-            return getString(R.string.settings_key_empty);
-        }
-        return getString(R.string.settings_key_not_empty);
-    }
-
     private String getLanguageOptionText(int index) {
         switch (index) {
             case 1:
@@ -201,13 +219,12 @@ public class SettingsFragment extends Fragment implements SettingsAdapter.OnSett
 
     @Override
     public void onSettingClicked(SettingsItem item, int position) {
-        // Manejar clicks en items de tipo NAVIGATION (Acerca de)
         String key = item.getSettingKey();
-        if (key != null && key.equals("acerca de")) {
-            Intent intent = new Intent(requireContext(), AboutActivity.class);
-            startActivity(intent);
+        if (KEY_PERMISSIONS.equals(key)) {
+            startActivity(new Intent(requireContext(), PermissionsActivity.class));
+        } else if (KEY_ABOUT.equals(key)) {
+            startActivity(new Intent(requireContext(), AboutActivity.class));
         }
-        // Otros tipos (INFO) ya manejan expansión interna
     }
 
     @Override
@@ -228,13 +245,9 @@ public class SettingsFragment extends Fragment implements SettingsAdapter.OnSett
 
     @Override
     public void onSwitchChanged(SettingsItem item, boolean isChecked, int position) {
-        // Cambio de switch (ubicación) – sin funcionalidad real
         String key = item.getSettingKey();
         if (key != null) {
             prefs.edit().putBoolean(key, isChecked).apply();
-            Toast.makeText(requireContext(),
-                    "Ubicación " + (isChecked ? "activada" : "desactivada"),
-                    Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -243,7 +256,8 @@ public class SettingsFragment extends Fragment implements SettingsAdapter.OnSett
         String key = item.getSettingKey();
         if (key != null) {
             prefs.edit().putString(key, newValue).apply();
-            SnackbarUtils.showSuccess(requireView(), requireContext(), "Nueva API key establecida. ");
+            int msgRes = newValue.isEmpty() ? R.string.settings_key_cleared : R.string.settings_key_saved;
+            SnackbarUtils.showSuccess(requireView(), requireContext(), getString(msgRes));
         }
     }
 }
