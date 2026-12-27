@@ -67,7 +67,7 @@ android {
     defaultConfig {
         applicationId = "com.av19.netanalyzer"
         minSdk = 24
-        targetSdk = 36
+        targetSdk = 37
         versionName = "$monthNumber.$day.$hour"
         // VersionCode derivado de fecha (ej: 25092316)
         versionCode = ("25${monthNumber.toString().padStart(2, '0')}$day$hour").toInt()
