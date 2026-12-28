@@ -82,6 +82,11 @@ for port in 8080 8081; do
   fi
 done
 
+echo "=== Emulator network interfaces ==="
+adb shell ip addr 2>/dev/null || true
+echo "=== Emulator routing table ==="
+adb shell ip route 2>/dev/null || true
+
 adb logcat -c 2>/dev/null || true
 
 ./gradlew connectedDebugAndroidTest --stacktrace \

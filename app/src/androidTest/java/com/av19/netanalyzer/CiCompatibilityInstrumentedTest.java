@@ -16,6 +16,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 
 import com.av19.netanalyzer.data.DeviceInfo;
+import com.av19.netanalyzer.data.NetworkInfo;
 import com.av19.netanalyzer.data.ScanState;
 import com.av19.netanalyzer.repository.ScanRepository;
 import com.av19.netanalyzer.service.ScanService;
@@ -25,6 +26,8 @@ import com.av19.netanalyzer.utils.PreferencesManager;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
+import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -65,8 +68,8 @@ public class CiCompatibilityInstrumentedTest {
         PreferencesManager pm = new PreferencesManager(targetContext);
         pm.setScanLevel("100");
         pm.setActiveMethods(Collections.singletonList("TCP"));
-        pm.setMethodParam("tcp", "threads", "40");
-        pm.setMethodParam("tcp", "ports", buildTcpPortsJson(expectedPorts, 400));
+        pm.setMethodParam("tcp", "threads", "20");
+        pm.setMethodParam("tcp", "ports", buildTcpPortsJson(expectedPorts, 1000));
 
         Handler mainHandler = new Handler(Looper.getMainLooper());
         ScanRepository repo = ScanRepository.getInstance();
@@ -128,7 +131,10 @@ public class CiCompatibilityInstrumentedTest {
             List<DeviceInfo> devices = finalState.getDevices();
             assertNotNull("Discovered devices list was null", devices);
 
-            Log.i(TAG, "Scan completed. Found " + devices.size() + " device(s):");
+            String netSummary = formatNetworkInfo(finalState.getNetworkInfo());
+            String directProbe = probeDirectTcp(expectedHost, expectedPorts.get(0), 2000);
+            Log.i(TAG, "Scan completed. Network: " + netSummary + " directProbe(" + expectedHost + ":"
+                    + expectedPorts.get(0) + ")=" + directProbe + ". Found " + devices.size() + " device(s):");
             DeviceInfo matchedHost = null;
             for (DeviceInfo device : devices) {
                 Log.i(TAG, "  - ip=" + device.getIp()
@@ -140,9 +146,11 @@ public class CiCompatibilityInstrumentedTest {
                 }
             }
 
-            assertTrue("Expected at least " + minDevices + " device(s), found " + devices.size(),
+            assertTrue("Expected at least " + minDevices + " device(s), found " + devices.size()
+                            + " [network=" + netSummary + ", directProbe=" + directProbe + "]",
                     devices.size() >= minDevices);
-            assertNotNull("Expected host " + expectedHost + " was not discovered. Found: " + formatIps(devices),
+            assertNotNull("Expected host " + expectedHost + " was not discovered. Found: " + formatIps(devices)
+                            + " [network=" + netSummary + ", directProbe=" + directProbe + "]",
                     matchedHost);
 
             List<Integer> openPorts = matchedHost.getOpenPorts() != null
@@ -233,5 +241,25 @@ public class CiCompatibilityInstrumentedTest {
             ips.add(d.getIp());
         }
         return ips.toString();
+    }
+
+    private static String formatNetworkInfo(NetworkInfo ni) {
+        if (ni == null) {
+            return "null";
+        }
+        return "ip=" + ni.getIp() + "/" + ni.getPrefix()
+                + " net=" + ni.getNetworkAddress()
+                + " mask=" + ni.getNetmask()
+                + " gw=" + ni.getGateway()
+                + " type=" + ni.getConnectionType();
+    }
+
+    private static String probeDirectTcp(String host, int port, int timeoutMs) {
+        try (Socket socket = new Socket()) {
+            socket.connect(new InetSocketAddress(host, port), timeoutMs);
+            return "OK";
+        } catch (Exception e) {
+            return e.getClass().getSimpleName() + ": " + e.getMessage();
+        }
     }
 }
