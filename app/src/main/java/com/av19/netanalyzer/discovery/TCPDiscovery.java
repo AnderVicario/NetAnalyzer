@@ -18,7 +18,6 @@ import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -136,36 +135,17 @@ public class TCPDiscovery implements DiscoveryMethod {
         if (token != null && token.isCancelled()) {
             return false;
         }
-        ExecutorService executor = Executors.newCachedThreadPool();
-        Runnable cancelListener = executor::shutdownNow;
-        if (token != null) {
-            token.registerListener(cancelListener);
-        }
-        List<Callable<Boolean>> tasks = new ArrayList<>();
         for (PortTimeoutPair pair : pairs) {
-            tasks.add(() -> {
-                if (token != null && token.isCancelled()) {
-                    return false;
-                }
-                try (Socket socket = new Socket()) {
-                    socket.connect(new InetSocketAddress(host, pair.port), pair.timeout);
-                    return true;
-                } catch (Exception e) {
-                    return false;
-                }
-            });
-        }
-        try {
-            // invokeAny devuelve el primer resultado true, o lanza excepción si todas fallan
-            return executor.invokeAny(tasks, 3000, TimeUnit.MILLISECONDS);
-        } catch (Exception e) {
-            return false;
-        } finally {
-            if (token != null) {
-                token.unregisterListener(cancelListener);
+            if (token != null && token.isCancelled()) {
+                return false;
             }
-            executor.shutdownNow();
+            try (Socket socket = new Socket()) {
+                socket.connect(new InetSocketAddress(host, pair.port), pair.timeout);
+                return true;
+            } catch (Exception ignored) {
+            }
         }
+        return false;
     }
 
     private static class PortTimeoutPair {

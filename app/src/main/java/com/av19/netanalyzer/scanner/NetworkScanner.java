@@ -14,11 +14,14 @@ import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 
 public class NetworkScanner {
 
     private static final String TAG = "NetworkScanner";
+    private static final int MAX_CONCURRENT_PORT_SCANS = 8;
 
     private final List<DiscoveryMethod> methods = new ArrayList<>();
     private final NetworkInfo networkInfo;
@@ -129,31 +132,33 @@ public class NetworkScanner {
         int total = devices.size();
         AtomicInteger completed = new AtomicInteger(0);
         CountDownLatch latch = new CountDownLatch(total);
-
-        for (DeviceInfo device : devices) {
-            new Thread(() -> {
-                if (token.isCancelled()) {
-                    latch.countDown();
-                    return;
-                }
-                try {
-                    int[] targetPorts = buildCandidatePorts(this.ports, device.getOpenPorts());
-                    List<Integer> openPorts = portScanner.scan(device.getIp(), targetPorts, token);
-                    device.setOpenPorts(openPorts);
-                } catch (Exception e) {
-                    Log.e(TAG, "Error scanning ports for " + device.getIp(), e);
-                } finally {
-                    int done = completed.incrementAndGet();
-                    if (!token.isCancelled() && callback != null) {
-                        // Pasamos la lista actualizada (puede haber cambiado por fusiones, pero aquí es estable)
-                        callback.onPortScanProgress(done, total, device.getIp(), devices);
-                    }
-                    latch.countDown();
-                }
-            }).start();
-        }
+        int poolSize = Math.max(1, Math.min(total, MAX_CONCURRENT_PORT_SCANS));
+        ExecutorService executor = Executors.newFixedThreadPool(poolSize);
 
         try {
+            for (DeviceInfo device : devices) {
+                executor.execute(() -> {
+                    if (token.isCancelled()) {
+                        latch.countDown();
+                        return;
+                    }
+                    try {
+                        int[] targetPorts = buildCandidatePorts(this.ports, device.getOpenPorts());
+                        List<Integer> openPorts = portScanner.scan(device.getIp(), targetPorts, token);
+                        device.setOpenPorts(openPorts);
+                    } catch (Exception e) {
+                        Log.e(TAG, "Error scanning ports for " + device.getIp(), e);
+                    } finally {
+                        int done = completed.incrementAndGet();
+                        if (!token.isCancelled() && callback != null) {
+                            // Pasamos la lista actualizada (puede haber cambiado por fusiones, pero aquí es estable)
+                            callback.onPortScanProgress(done, total, device.getIp(), devices);
+                        }
+                        latch.countDown();
+                    }
+                });
+            }
+
             latch.await();
             if (!token.isCancelled()) {
                 callback.onComplete(devices);
@@ -163,6 +168,8 @@ public class NetworkScanner {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             callback.onCancelled();
+        } finally {
+            executor.shutdownNow();
         }
     }
 
