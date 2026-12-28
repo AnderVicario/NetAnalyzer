@@ -5,6 +5,10 @@ import static org.junit.Assert.assertTrue;
 
 import android.content.Context;
 import android.content.Intent;
+import android.net.ConnectivityManager;
+import android.net.LinkAddress;
+import android.net.LinkProperties;
+import android.net.Network;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -21,13 +25,20 @@ import com.av19.netanalyzer.data.ScanState;
 import com.av19.netanalyzer.repository.ScanRepository;
 import com.av19.netanalyzer.service.ScanService;
 import com.av19.netanalyzer.ui.main.MainActivity;
+import com.av19.netanalyzer.utils.NetUtils;
 import com.av19.netanalyzer.utils.PreferencesManager;
 
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
+import java.io.IOException;
+import java.io.OutputStream;
+import java.net.Inet4Address;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.ServerSocket;
 import java.net.Socket;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -65,11 +76,22 @@ public class CiCompatibilityInstrumentedTest {
         launchMainActivity(targetContext);
         Thread.sleep(1500);
 
+        String targetHost = expectedHost;
+        List<ServerSocket> localServers = new ArrayList<>();
+        ActiveSubnet activeSubnet = resolveActiveIpv4AndMask(targetContext);
+        if (activeSubnet != null && !activeSubnet.containsIp(expectedHost)) {
+            targetHost = activeSubnet.ip;
+            localServers.addAll(startLocalTcpServers(expectedPorts));
+            Log.i(TAG, "expectedHost " + expectedHost + " is outside active subnet ("
+                    + activeSubnet.ip + "/" + activeSubnet.prefix
+                    + "); started local TCP target on " + targetHost + " ports=" + expectedPorts);
+        }
+
         PreferencesManager pm = new PreferencesManager(targetContext);
         pm.setScanLevel("100");
         pm.setActiveMethods(Collections.singletonList("TCP"));
-        pm.setMethodParam("tcp", "threads", "20");
-        pm.setMethodParam("tcp", "ports", buildTcpPortsJson(expectedPorts, 1000));
+        pm.setMethodParam("tcp", "threads", "40");
+        pm.setMethodParam("tcp", "ports", buildTcpPortsJson(expectedPorts, 300));
 
         Handler mainHandler = new Handler(Looper.getMainLooper());
         ScanRepository repo = ScanRepository.getInstance();
@@ -107,7 +129,7 @@ public class CiCompatibilityInstrumentedTest {
             intent.putExtra("SCAN_LEVEL", "100");
 
             Log.i(TAG, "Starting real ScanService on API " + Build.VERSION.SDK_INT
-                    + " expecting host=" + expectedHost + " ports=" + expectedPorts);
+                    + " expecting host=" + targetHost + " ports=" + expectedPorts);
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 targetContext.startForegroundService(intent);
@@ -132,8 +154,8 @@ public class CiCompatibilityInstrumentedTest {
             assertNotNull("Discovered devices list was null", devices);
 
             String netSummary = formatNetworkInfo(finalState.getNetworkInfo());
-            String directProbe = probeDirectTcp(expectedHost, expectedPorts.get(0), 2000);
-            Log.i(TAG, "Scan completed. Network: " + netSummary + " directProbe(" + expectedHost + ":"
+            String directProbe = probeDirectTcp(targetHost, expectedPorts.get(0), 2000);
+            Log.i(TAG, "Scan completed. Network: " + netSummary + " directProbe(" + targetHost + ":"
                     + expectedPorts.get(0) + ")=" + directProbe + ". Found " + devices.size() + " device(s):");
             DeviceInfo matchedHost = null;
             for (DeviceInfo device : devices) {
@@ -141,7 +163,7 @@ public class CiCompatibilityInstrumentedTest {
                         + " ports=" + device.getOpenPorts()
                         + " hostname=" + (device.getHostname() != null ? device.getHostname().getValue() : null)
                         + " extra=" + device.getExtraDetails());
-                if (expectedHost.equals(device.getIp())) {
+                if (targetHost.equals(device.getIp())) {
                     matchedHost = device;
                 }
             }
@@ -149,7 +171,7 @@ public class CiCompatibilityInstrumentedTest {
             assertTrue("Expected at least " + minDevices + " device(s), found " + devices.size()
                             + " [network=" + netSummary + ", directProbe=" + directProbe + "]",
                     devices.size() >= minDevices);
-            assertNotNull("Expected host " + expectedHost + " was not discovered. Found: " + formatIps(devices)
+            assertNotNull("Expected host " + targetHost + " was not discovered. Found: " + formatIps(devices)
                             + " [network=" + netSummary + ", directProbe=" + directProbe + "]",
                     matchedHost);
 
@@ -164,9 +186,10 @@ public class CiCompatibilityInstrumentedTest {
                     missingPorts.add(port);
                 }
             }
-            assertTrue("Host " + expectedHost + " missing expected open ports " + missingPorts
+            assertTrue("Host " + targetHost + " missing expected open ports " + missingPorts
                     + ". Discovered ports: " + openPorts, missingPorts.isEmpty());
         } finally {
+            closeServers(localServers);
             CountDownLatch removeLatch = new CountDownLatch(1);
             mainHandler.post(() -> {
                 repo.getScanState().removeObserver(observer);
@@ -260,6 +283,95 @@ public class CiCompatibilityInstrumentedTest {
             return "OK";
         } catch (Exception e) {
             return e.getClass().getSimpleName() + ": " + e.getMessage();
+        }
+    }
+
+    private static ActiveSubnet resolveActiveIpv4AndMask(Context context) {
+        ConnectivityManager cm = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
+        if (cm == null) {
+            return null;
+        }
+        Network network = cm.getActiveNetwork();
+        if (network == null) {
+            return null;
+        }
+        LinkProperties lp = cm.getLinkProperties(network);
+        if (lp == null) {
+            return null;
+        }
+        for (LinkAddress la : lp.getLinkAddresses()) {
+            InetAddress addr = la.getAddress();
+            if (addr instanceof Inet4Address) {
+                String ip = addr.getHostAddress();
+                int prefix = la.getPrefixLength();
+                int maskInt = prefix <= 0 ? 0 : (0xffffffff << (32 - prefix));
+                return new ActiveSubnet(ip, prefix, NetUtils.ipToInt(ip), maskInt);
+            }
+        }
+        return null;
+    }
+
+    private static List<ServerSocket> startLocalTcpServers(List<Integer> ports) throws IOException {
+        List<ServerSocket> servers = new ArrayList<>();
+        byte[] response = ("HTTP/1.0 200 OK\r\n"
+                + "Server: NetAnalyzer-CI-Sim/1.0\r\n"
+                + "Content-Length: 0\r\n"
+                + "\r\n").getBytes(StandardCharsets.US_ASCII);
+        try {
+            for (int port : ports) {
+                ServerSocket server = new ServerSocket();
+                server.setReuseAddress(true);
+                server.bind(new InetSocketAddress("0.0.0.0", port));
+                servers.add(server);
+                Thread acceptThread = new Thread(() -> {
+                    while (!server.isClosed()) {
+                        try (Socket client = server.accept();
+                             OutputStream out = client.getOutputStream()) {
+                            out.write(response);
+                            out.flush();
+                        } catch (IOException ignored) {
+                            // Server closed or client disconnected early during port scan.
+                        }
+                    }
+                }, "ci-sim-tcp-" + port);
+                acceptThread.setDaemon(true);
+                acceptThread.start();
+            }
+            return servers;
+        } catch (IOException e) {
+            closeServers(servers);
+            throw e;
+        }
+    }
+
+    private static void closeServers(List<ServerSocket> servers) {
+        for (ServerSocket server : servers) {
+            try {
+                server.close();
+            } catch (IOException ignored) {
+            }
+        }
+    }
+
+    private static final class ActiveSubnet {
+        final String ip;
+        final int prefix;
+        final int ipInt;
+        final int maskInt;
+
+        ActiveSubnet(String ip, int prefix, int ipInt, int maskInt) {
+            this.ip = ip;
+            this.prefix = prefix;
+            this.ipInt = ipInt;
+            this.maskInt = maskInt;
+        }
+
+        boolean containsIp(String candidateIp) {
+            try {
+                return (NetUtils.ipToInt(candidateIp) & maskInt) == (ipInt & maskInt);
+            } catch (Exception e) {
+                return false;
+            }
         }
     }
 }
