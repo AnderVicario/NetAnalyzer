@@ -12,13 +12,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api-level: ['24', '25', '26', '28', '29', '30', '31', '32', '33', '34', '35', '36', '37.0']
+        api-level: ['24', '25', '26', '27', '28', '29', '30', '31', '32', '33', '34', '35', '36', '37.0']
         target: [google_apis]
-        arch: [x86_64]
-        include:
-          - api-level: '27'
-            target: google_apis
-            arch: x86
 
     steps:
       - name: Checkout code
@@ -44,7 +39,7 @@ jobs:
         with:
           api-level: ${{ matrix.api-level }}
           target: ${{ matrix.target }}
-          arch: ${{ matrix.arch }}
+          arch: ${{ matrix.api-level == '27' && 'x86' || 'x86_64' }}
           profile: Nexus 6
           emulator-options: -no-window -no-snapshot -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           emulator-boot-timeout: 900

@@ -3,6 +3,7 @@ set -euo pipefail
 
 mkdir -p app/build/outputs
 
+SIM_SCRIPT=/tmp/ci_sim_server.py
 SIM_LOG=/tmp/ci_sim_server.log
 LOGCAT_FILE=app/build/outputs/ci-compat-logcat.log
 SIM_PID=""
@@ -13,10 +14,11 @@ cleanup() {
     kill "$SIM_PID" 2>/dev/null || true
     wait "$SIM_PID" 2>/dev/null || true
   fi
+  rm -f "$SIM_SCRIPT"
 }
 trap cleanup EXIT
 
-python3 - <<'EOF' >"$SIM_LOG" 2>&1 </dev/null &
+cat <<'EOF' > "$SIM_SCRIPT"
 import http.server
 import socketserver
 import threading
@@ -36,6 +38,7 @@ class SimHandler(http.server.BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Server", "NetAnalyzer-CI-Sim/1.0")
         self.send_header("Content-Type", "text/plain")
+        self.send_header("Content-Length", "0")
         self.end_headers()
 
     def log_message(self, format, *args):
@@ -58,6 +61,8 @@ t1.start()
 t2.start()
 t1.join()
 EOF
+
+python3 "$SIM_SCRIPT" >"$SIM_LOG" 2>&1 </dev/null &
 SIM_PID=$!
 
 for port in 8080 8081; do
