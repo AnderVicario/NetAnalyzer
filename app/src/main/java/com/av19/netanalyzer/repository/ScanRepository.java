@@ -12,10 +12,9 @@ import java.util.Map;
 
 public class ScanRepository {
     private static volatile ScanRepository instance;
-    private final MutableLiveData<ScanState> state = new MutableLiveData<>();
+    private final MutableLiveData<ScanState> state = new MutableLiveData<>(ScanState.idle());
 
     private ScanRepository() {
-        state.setValue(ScanState.idle());
     }
 
     public static ScanRepository getInstance() {
