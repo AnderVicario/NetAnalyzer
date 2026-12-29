@@ -99,3 +99,9 @@ The application follows a modular architecture inspired by **Clean Architecture*
 - **MAC randomization**: on Android 10+, the MAC may not correspond to the actual hardware manufacturer, affecting OUI-based identification.
 
 These limitations are a consequence of Android's security model and condition the scope of the analysis, but the combination of multiple mechanisms makes it possible to obtain a useful and reliable view of the network in most scenarios.
+
+## License
+
+NetAnalyzer is source-available under the [PolyForm Noncommercial License 1.0.0](LICENSE). You may view, fork, modify, and use the code for noncommercial purposes, but third-party commercial use or monetization is not permitted without explicit authorization from the copyright holder.
+
+Contributions are welcome—see [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines and the contributor license terms.
