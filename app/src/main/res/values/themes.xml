@@ -100,7 +100,7 @@
         <item name="android:windowBackground">?android:attr/colorBackground</item>
     </style>
 
-    <style name="ShapeAppearanceOverlay.Dialog.Rounded">
+    <style name="ShapeAppearanceOverlay.Dialog.Rounded" parent="">
         <item name="cornerFamily">rounded</item>
         <item name="cornerSize">16dp</item>
     </style>
