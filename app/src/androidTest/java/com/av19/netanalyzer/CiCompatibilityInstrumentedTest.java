@@ -19,6 +19,7 @@ import androidx.lifecycle.Observer;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 
+import com.av19.netanalyzer.billing.ProManager;
 import com.av19.netanalyzer.data.DeviceInfo;
 import com.av19.netanalyzer.data.NetworkInfo;
 import com.av19.netanalyzer.data.ScanState;
@@ -123,6 +124,10 @@ public class CiCompatibilityInstrumentedTest {
         });
         assertTrue("Timed out attaching observer", observerReady.await(5, TimeUnit.SECONDS));
 
+        ProManager proManager = ProManager.getInstance(targetContext);
+        Boolean previousProOverride = proManager.getDebugProOverride();
+        proManager.setDebugProOverride(Boolean.TRUE);
+
         try {
             Intent intent = new Intent(targetContext, ScanService.class);
             intent.putExtra("SCAN_METHOD", "TCP");
@@ -189,6 +194,7 @@ public class CiCompatibilityInstrumentedTest {
             assertTrue("Host " + targetHost + " missing expected open ports " + missingPorts
                     + ". Discovered ports: " + openPorts, missingPorts.isEmpty());
         } finally {
+            proManager.setDebugProOverride(previousProOverride);
             closeServers(localServers);
             CountDownLatch removeLatch = new CountDownLatch(1);
             mainHandler.post(() -> {

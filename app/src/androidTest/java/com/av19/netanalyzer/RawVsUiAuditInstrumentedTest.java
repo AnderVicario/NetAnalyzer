@@ -25,6 +25,7 @@ import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 
+import com.av19.netanalyzer.billing.ProManager;
 import com.av19.netanalyzer.data.DeviceInfo;
 import com.av19.netanalyzer.data.ScanRecord;
 import com.av19.netanalyzer.data.ScanState;
@@ -109,6 +110,10 @@ public class RawVsUiAuditInstrumentedTest {
             });
             obsLatch.await(5, TimeUnit.SECONDS);
 
+            ProManager proManager = ProManager.getInstance(targetContext);
+            Boolean previousProOverride = proManager.getDebugProOverride();
+            proManager.setDebugProOverride(Boolean.TRUE);
+
             long startMs = System.currentTimeMillis();
             try {
                 Intent intent = new Intent(targetContext, ScanService.class);
@@ -122,6 +127,7 @@ public class RawVsUiAuditInstrumentedTest {
 
                 assertTrue("Scan timed out", scanLatch.await(120, TimeUnit.SECONDS));
             } finally {
+                proManager.setDebugProOverride(previousProOverride);
                 CountDownLatch rmLatch = new CountDownLatch(1);
                 mainHandler.post(() -> {
                     repo.getScanState().removeObserver(observer);

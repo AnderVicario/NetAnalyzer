@@ -15,6 +15,7 @@ import androidx.lifecycle.Observer;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 
+import com.av19.netanalyzer.billing.ProManager;
 import com.av19.netanalyzer.data.DeviceInfo;
 import com.av19.netanalyzer.data.ScanState;
 import com.av19.netanalyzer.repository.ScanRepository;
@@ -83,6 +84,9 @@ public class LabBenchmarkInstrumentedTest {
         Thread.sleep(1500);
 
         PreferencesManager pm = new PreferencesManager(targetContext);
+        ProManager proManager = ProManager.getInstance(targetContext);
+        Boolean previousProOverride = proManager.getDebugProOverride();
+        proManager.setDebugProOverride(Boolean.TRUE);
         Handler mainHandler = new Handler(Looper.getMainLooper());
         ScanRepository repo = ScanRepository.getInstance();
 
@@ -110,6 +114,7 @@ public class LabBenchmarkInstrumentedTest {
                 Thread.sleep(1500);
             }
         } finally {
+            proManager.setDebugProOverride(previousProOverride);
             writeReport(targetContext, report);
         }
 
