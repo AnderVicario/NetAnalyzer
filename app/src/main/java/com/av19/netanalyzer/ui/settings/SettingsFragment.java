@@ -19,6 +19,9 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.av19.netanalyzer.R;
+import com.av19.netanalyzer.billing.BillingManager;
+import com.av19.netanalyzer.billing.ProFeature;
+import com.av19.netanalyzer.billing.ProManager;
 import com.av19.netanalyzer.utils.PermissionManager;
 import com.av19.netanalyzer.utils.SnackbarUtils;
 
@@ -27,6 +30,7 @@ import java.util.List;
 
 public class SettingsFragment extends Fragment implements SettingsAdapter.OnSettingClickListener {
 
+    private static final String KEY_PRO = "pro_plan";
     private static final String KEY_PERMISSIONS = "permissions";
     private static final String KEY_ABOUT = "about";
 
@@ -34,6 +38,10 @@ public class SettingsFragment extends Fragment implements SettingsAdapter.OnSett
     private SettingsAdapter adapter;
     private List<SettingsItem> settingsList;
     private SharedPreferences prefs;
+    private ProManager proManager;
+    private BillingManager billingManager;
+    private boolean isProActive = false;
+    private String currentProPrice = ProManager.FALLBACK_PRICE;
 
     @Nullable
     @Override
@@ -46,8 +54,16 @@ public class SettingsFragment extends Fragment implements SettingsAdapter.OnSett
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
         prefs = requireContext().getSharedPreferences("MiAppPrefs", Context.MODE_PRIVATE);
+        proManager = ProManager.getInstance(requireContext());
+        billingManager = BillingManager.getInstance(requireContext());
+        isProActive = proManager.isPro();
+        String price = billingManager.getFormattedPrice().getValue();
+        if (price != null && !price.trim().isEmpty()) {
+            currentProPrice = price;
+        }
         initViews(view);
         setupSettings();
+        observeProState();
     }
 
     @Override
@@ -71,8 +87,18 @@ public class SettingsFragment extends Fragment implements SettingsAdapter.OnSett
         int themeIndex = getIndexForTheme(currentTheme);
         int languageIndex = getIndexForLanguage(currentLanguage);
 
-        // Item Tema (INFO con opciones)
+        // Item Pro (NAVIGATION)
         settingsList.add(new SettingsItem(
+                R.drawable.ic_pro,
+                getString(R.string.settings_pro_title),
+                getProSubtitle(),
+                SettingsItem.Type.NAVIGATION,
+                (String) null,
+                KEY_PRO
+        ));
+
+        // Item Tema (INFO con opciones)
+        SettingsItem themeItem = new SettingsItem(
                 R.drawable.ic_theme,
                 getString(R.string.settings_theme),
                 getThemeOptionText(themeIndex),
@@ -86,7 +112,9 @@ public class SettingsFragment extends Fragment implements SettingsAdapter.OnSett
                 new String[]{"auto", "light", "dark", "amoled"},
                 "tema",
                 themeIndex
-        ));
+        );
+        themeItem.setLockedOptions(new boolean[]{false, false, false, !isProActive});
+        settingsList.add(themeItem);
 
         // Item Idioma (INFO con opciones)
         settingsList.add(new SettingsItem(
@@ -126,6 +154,46 @@ public class SettingsFragment extends Fragment implements SettingsAdapter.OnSett
 
         adapter = new SettingsAdapter(settingsList, this, requireContext());
         recyclerView.setAdapter(adapter);
+    }
+
+    private String getProSubtitle() {
+        return isProActive
+                ? getString(R.string.settings_pro_subtitle_active)
+                : getString(R.string.settings_pro_subtitle_free, currentProPrice);
+    }
+
+    private void observeProState() {
+        proManager.getIsPro().observe(getViewLifecycleOwner(), isPro -> {
+            isProActive = Boolean.TRUE.equals(isPro);
+            refreshProUi();
+        });
+        billingManager.getFormattedPrice().observe(getViewLifecycleOwner(), price -> {
+            if (price != null && !price.trim().isEmpty()) {
+                currentProPrice = price;
+                refreshProUi();
+            }
+        });
+    }
+
+    private void refreshProUi() {
+        if (!isAdded() || settingsList == null || adapter == null) return;
+        for (int i = 0; i < settingsList.size(); i++) {
+            SettingsItem item = settingsList.get(i);
+            if (KEY_PRO.equals(item.getSettingKey())) {
+                String subtitle = getProSubtitle();
+                if (!subtitle.equals(item.getSubtitle())) {
+                    item.setSubtitle(subtitle);
+                    adapter.notifyItemChanged(i);
+                }
+            } else if ("tema".equals(item.getSettingKey())) {
+                boolean wasLocked = item.isOptionLocked(3);
+                boolean shouldLock = !isProActive;
+                if (wasLocked != shouldLock) {
+                    item.setLockedOptions(new boolean[]{false, false, false, shouldLock});
+                    adapter.notifyItemChanged(i);
+                }
+            }
+        }
     }
 
     private String getPermissionsSummary() {
@@ -220,10 +288,19 @@ public class SettingsFragment extends Fragment implements SettingsAdapter.OnSett
     @Override
     public void onSettingClicked(SettingsItem item, int position) {
         String key = item.getSettingKey();
-        if (KEY_PERMISSIONS.equals(key)) {
+        if (KEY_PRO.equals(key)) {
+            startActivity(ProUpgradeActivity.createIntent(requireContext(), null));
+        } else if (KEY_PERMISSIONS.equals(key)) {
             startActivity(new Intent(requireContext(), PermissionsActivity.class));
         } else if (KEY_ABOUT.equals(key)) {
             startActivity(new Intent(requireContext(), AboutActivity.class));
+        }
+    }
+
+    @Override
+    public void onLockedOptionClicked(SettingsItem item, int optionIndex) {
+        if ("tema".equals(item.getSettingKey()) && optionIndex == 3) {
+            startActivity(ProUpgradeActivity.createIntent(requireContext(), ProFeature.AMOLED_THEME));
         }
     }
 

@@ -57,6 +57,10 @@
             android:name=".ui.settings.PermissionsActivity"
             android:exported="false" />
 
+        <activity
+            android:name=".ui.settings.ProUpgradeActivity"
+            android:exported="false" />
+
         <!-- Scan Service with foreground service type -->
         <service
             android:name=".service.ScanService"

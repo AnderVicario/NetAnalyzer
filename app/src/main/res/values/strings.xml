@@ -93,6 +93,10 @@
     <string name="notification_channel_name">Scan Service</string>
     <string name="notification_title">Network Scanner</string>
     <string name="notification_stop_action">Stop</string>
+    <plurals name="notification_devices_count">
+        <item quantity="one">%d device</item>
+        <item quantity="other">%d devices</item>
+    </plurals>
 
     <!-- ==================== NUEVAS (para los layouts, sin conflicto) ==================== -->
     <string name="system_status">SYSTEM STATUS</string>
@@ -325,4 +329,52 @@
     <string name="about_privacy_body">All network scanning runs locally on your device without root privileges. No telemetry is collected.</string>
     <string name="about_libraries_title">Open-source libraries</string>
     <string name="about_libraries_body">AndroidX &amp; Material Components · OkHttp · Gson · JSch</string>
+
+    <!-- Pro / Freemium -->
+    <string name="pro_badge">PRO</string>
+    <string name="settings_pro_title">NetAnalyzer Pro</string>
+    <string name="settings_pro_subtitle_free">Unlock all features · %1$s one-time</string>
+    <string name="settings_pro_subtitle_active">Professional plan active</string>
+
+    <string name="pro_title">NetAnalyzer Pro</string>
+    <string name="pro_hero_title_free">Upgrade to Professional</string>
+    <string name="pro_hero_subtitle_free">One-time payment · No subscriptions · Forever</string>
+    <string name="pro_hero_title_active">Professional plan active</string>
+    <string name="pro_hero_subtitle_active">Thank you for supporting NetAnalyzer. All features are unlocked.</string>
+    <string name="pro_features_section">INCLUDED FEATURES</string>
+
+    <string name="pro_feature_deep_ports_title">Deep port scanning (Top 500 &amp; 1000)</string>
+    <string name="pro_feature_deep_ports_desc">Go beyond the Top 100 common ports to uncover hidden services on every host.</string>
+    <string name="pro_feature_probes_title">Live port probes</string>
+    <string name="pro_feature_probes_desc">Inspect HTTP/HTTPS headers, TLS certificates, SSH auth methods, host keys, and Telnet banners.</string>
+    <string name="pro_feature_methods_title">Manual protocol tuning</string>
+    <string name="pro_feature_methods_desc">Select individual discovery methods and fine-tune SNMP, RDNS, TCP, ICMP, mDNS, SSDP, NetBIOS, and WSD.</string>
+    <string name="pro_feature_export_title">Export, import &amp; JSON copy</string>
+    <string name="pro_feature_export_desc">Save, share, and restore scan history, advanced profiles, and clipboard JSON reports.</string>
+    <string name="pro_feature_history_title">Full scan history</string>
+    <string name="pro_feature_history_desc">Keep up to 20 previous scans locally instead of only the latest one.</string>
+    <string name="pro_feature_amoled_title">AMOLED pure black theme</string>
+    <string name="pro_feature_amoled_desc">True black interface tailored for OLED displays and low-light environments.</string>
+
+    <string name="pro_cta_buy">Unlock Pro</string>
+    <string name="pro_cta_restore">Restore purchase</string>
+    <string name="pro_cta_processing">Processing…</string>
+    <string name="pro_footer_note">Managed securely through Google Play. Works offline once unlocked.</string>
+
+    <string name="pro_event_purchase_success">NetAnalyzer Pro unlocked!</string>
+    <string name="pro_event_purchase_pending">Purchase pending confirmation in Google Play.</string>
+    <string name="pro_event_restore_success">Pro purchase restored.</string>
+    <string name="pro_event_restore_empty">No previous Pro purchase found for this account.</string>
+    <string name="pro_event_already_owned">NetAnalyzer Pro is already active.</string>
+    <string name="pro_event_unavailable">Google Play Billing is unavailable right now. Please try again later.</string>
+    <string name="pro_event_error">Purchase could not be completed. Please try again.</string>
+
+    <string name="pro_debug_section">Debug preview</string>
+    <string name="pro_debug_switch_title">Simulate Pro plan</string>
+    <string name="pro_debug_switch_desc">Only visible in debug builds for local testing.</string>
+
+    <string name="port_details_probe_locked_http">Unlock live HTTP/HTTPS header inspection, custom paths, and TLS certificate details with NetAnalyzer Pro.</string>
+    <string name="port_details_probe_locked_ssh">Unlock live SSH authentication method detection and host key inspection with NetAnalyzer Pro.</string>
+    <string name="port_details_probe_locked_telnet">Unlock interactive Telnet banner probing and command checks with NetAnalyzer Pro.</string>
+    <string name="port_details_unlock_pro">Unlock with Pro</string>
 </resources>

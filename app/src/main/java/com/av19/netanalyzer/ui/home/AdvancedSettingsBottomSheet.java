@@ -13,11 +13,15 @@ import android.widget.ImageButton;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
 import com.av19.netanalyzer.R;
+import com.av19.netanalyzer.billing.ProFeature;
+import com.av19.netanalyzer.billing.ProManager;
+import com.av19.netanalyzer.ui.settings.ProUpgradeActivity;
 import com.av19.netanalyzer.utils.PreferencesManager;
 import com.av19.netanalyzer.utils.SnackbarUtils;
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment;
@@ -33,14 +37,21 @@ public class AdvancedSettingsBottomSheet extends BottomSheetDialogFragment
         implements MethodConfigDialogFragment.ConfigSaveListener, ImportConfigDialogFragment.ImportListener {
 
     private PreferencesManager pm;
+    private ProManager proManager;
     private List<MaterialButton> methodButtons;
     private MaterialButton btnAuto;
+    private MaterialButton btnPorts500;
+    private MaterialButton btnPorts1000;
+    private ImageButton btnImport;
+    private ImageButton btnExport;
     private MaterialButtonToggleGroup groupPorts;
+    private boolean updatingPortsSelection = false;
 
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         pm = new PreferencesManager(requireContext());
+        proManager = ProManager.getInstance(requireContext());
     }
 
     @Override
@@ -77,8 +88,10 @@ public class AdvancedSettingsBottomSheet extends BottomSheetDialogFragment
         MaterialButton btnWsd = v.findViewById(R.id.btn_method_wsd);
         MaterialButton btnSnmp = v.findViewById(R.id.btn_method_snmp);
         MaterialButton btnRdns = v.findViewById(R.id.btn_method_rdns);
-        ImageButton btnImport = v.findViewById(R.id.btn_import);
-        ImageButton btnExport = v.findViewById(R.id.btn_export);
+        btnImport = v.findViewById(R.id.btn_import);
+        btnExport = v.findViewById(R.id.btn_export);
+        btnPorts500 = v.findViewById(R.id.btn_ports_500);
+        btnPorts1000 = v.findViewById(R.id.btn_ports_1000);
         groupPorts = v.findViewById(R.id.toggle_group_ports);
 
         methodButtons = Arrays.asList(btnArp, btnTcp, btnIcmp, btnMdns, btnSsdp, btnNetbios, btnWsd, btnSnmp, btnRdns);
@@ -116,6 +129,12 @@ public class AdvancedSettingsBottomSheet extends BottomSheetDialogFragment
         // Manual method listener
         View.OnClickListener clickListener = vw -> {
             MaterialButton btn = (MaterialButton) vw;
+            if (!proManager.hasAccess(ProFeature.MANUAL_METHOD_TUNING)) {
+                btn.setChecked(false);
+                btnAuto.setChecked(true);
+                startActivity(ProUpgradeActivity.createIntent(requireContext(), ProFeature.MANUAL_METHOD_TUNING));
+                return;
+            }
             if (btn.isChecked()) {
                 if (btn.getId() == R.id.btn_method_arp) {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !isRootAvailable()) {
@@ -140,6 +159,10 @@ public class AdvancedSettingsBottomSheet extends BottomSheetDialogFragment
 
         // Long‑click: ahora mostramos el DialogFragment
         View.OnLongClickListener longClickListener = vw -> {
+            if (!proManager.hasAccess(ProFeature.MANUAL_METHOD_TUNING)) {
+                startActivity(ProUpgradeActivity.createIntent(requireContext(), ProFeature.MANUAL_METHOD_TUNING));
+                return true;
+            }
             MaterialButton btn = (MaterialButton) vw;
             String methodName = getMethodNameFromButton(btn);
             MethodConfigDialogFragment dialogFrag = MethodConfigDialogFragment.newInstance(methodName);
@@ -161,6 +184,10 @@ public class AdvancedSettingsBottomSheet extends BottomSheetDialogFragment
 
         // Export / Import (solo ajustes avanzados)
         btnExport.setOnClickListener(view -> {
+            if (!proManager.hasAccess(ProFeature.EXPORT_IMPORT)) {
+                startActivity(ProUpgradeActivity.createIntent(requireContext(), ProFeature.EXPORT_IMPORT));
+                return;
+            }
             String json = pm.exportAdvancedSettings();
             Intent shareIntent = new Intent(Intent.ACTION_SEND);
             shareIntent.setType("text/plain");
@@ -169,12 +196,31 @@ public class AdvancedSettingsBottomSheet extends BottomSheetDialogFragment
         });
 
         btnImport.setOnClickListener(view -> {
+            if (!proManager.hasAccess(ProFeature.EXPORT_IMPORT)) {
+                startActivity(ProUpgradeActivity.createIntent(requireContext(), ProFeature.EXPORT_IMPORT));
+                return;
+            }
             ImportConfigDialogFragment dialog = ImportConfigDialogFragment.newInstance(ImportConfigDialogFragment.TYPE_ADVANCED_SETTINGS);
             dialog.show(getChildFragmentManager(), "import_config");
         });
 
-        // Load saved selection
-        loadSavedSelection();
+        groupPorts.addOnButtonCheckedListener((group, checkedId, isChecked) -> {
+            if (updatingPortsSelection || !isChecked) {
+                return;
+            }
+            if ((checkedId == R.id.btn_ports_500 || checkedId == R.id.btn_ports_1000)
+                    && !proManager.hasAccess(ProFeature.DEEP_PORT_SCAN)) {
+                updatingPortsSelection = true;
+                groupPorts.check(R.id.btn_ports_100);
+                updatingPortsSelection = false;
+                startActivity(ProUpgradeActivity.createIntent(requireContext(), ProFeature.DEEP_PORT_SCAN));
+            }
+        });
+
+        // Load saved selection and observe Pro state
+        updateProUi(proManager.isPro());
+        proManager.getIsPro().observe(getViewLifecycleOwner(), isPro ->
+                updateProUi(Boolean.TRUE.equals(isPro)));
 
         v.findViewById(R.id.btn_save_config).setOnClickListener(view -> {
             saveConfiguration();
@@ -190,25 +236,64 @@ public class AdvancedSettingsBottomSheet extends BottomSheetDialogFragment
         // Actualmente no hace falta hacer nada porque PreferencesManager ya se actualiza solo.
     }
 
+    private void updateProUi(boolean isPro) {
+        if (!isAdded()) return;
+        float methodAlpha = isPro ? 1.0f : 0.72f;
+        for (MaterialButton btn : methodButtons) {
+            btn.setAlpha(methodAlpha);
+        }
+        float ioAlpha = isPro ? 1.0f : 0.62f;
+        btnImport.setAlpha(ioAlpha);
+        btnExport.setAlpha(ioAlpha);
+
+        if (isPro) {
+            btnPorts500.setIcon(null);
+            btnPorts1000.setIcon(null);
+            btnPorts500.setAlpha(1.0f);
+            btnPorts1000.setAlpha(1.0f);
+        } else {
+            int iconSize = Math.round(14 * getResources().getDisplayMetrics().density);
+            btnPorts500.setIcon(ContextCompat.getDrawable(requireContext(), R.drawable.ic_lock));
+            btnPorts500.setIconSize(iconSize);
+            btnPorts500.setIconGravity(MaterialButton.ICON_GRAVITY_TEXT_END);
+            btnPorts500.setIconPadding(Math.round(4 * getResources().getDisplayMetrics().density));
+            btnPorts1000.setIcon(ContextCompat.getDrawable(requireContext(), R.drawable.ic_lock));
+            btnPorts1000.setIconSize(iconSize);
+            btnPorts1000.setIconGravity(MaterialButton.ICON_GRAVITY_TEXT_END);
+            btnPorts1000.setIconPadding(Math.round(4 * getResources().getDisplayMetrics().density));
+            btnPorts500.setAlpha(0.78f);
+            btnPorts1000.setAlpha(0.78f);
+        }
+        loadSavedSelection();
+    }
+
     private void loadSavedSelection() {
-        List<String> activeMethods = pm.getActiveMethods();
-        boolean autoSelected = activeMethods.contains("AUTO");
+        boolean isPro = proManager.isPro();
+        List<String> activeMethods = isPro ? pm.getActiveMethods() : Arrays.asList("AUTO");
+        boolean autoSelected = activeMethods.contains("AUTO") || !isPro;
 
         btnAuto.setChecked(autoSelected);
         for (MaterialButton btn : methodButtons) {
             String methodName = getMethodNameFromButton(btn);
-            boolean checked = activeMethods.contains(methodName);
+            boolean checked = isPro && activeMethods.contains(methodName);
             btn.setChecked(checked);
         }
 
-        String level = pm.getScanLevel();
+        String level = proManager.getEffectiveScanLevel(pm.getScanLevel());
         int portId = R.id.btn_ports_100;
         if ("500".equals(level)) portId = R.id.btn_ports_500;
         else if ("1000".equals(level)) portId = R.id.btn_ports_1000;
+        updatingPortsSelection = true;
         groupPorts.check(portId);
+        updatingPortsSelection = false;
     }
 
     private void saveConfiguration() {
+        if (!proManager.isPro()) {
+            pm.setActiveMethods(Arrays.asList("AUTO"));
+            pm.setScanLevel("100");
+            return;
+        }
         List<String> selectedMethods = new ArrayList<>();
         if (btnAuto.isChecked()) {
             selectedMethods.add("AUTO");

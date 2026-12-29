@@ -91,6 +91,10 @@
     <string name="notification_channel_name">Eskaneo zerbitzua</string>
     <string name="notification_title">Sare eskanerra</string>
     <string name="notification_stop_action">Gelditu</string>
+    <plurals name="notification_devices_count">
+        <item quantity="one">Gailu %d</item>
+        <item quantity="other">%d gailu</item>
+    </plurals>
 
     <!-- ==================== BERRIAK (diseinuetarako, gatazkarik gabe) ==================== -->
     <string name="system_status">SISTEMAREN EGOERA</string>
@@ -311,4 +315,52 @@
     <string name="about_privacy_body">Sare eskaneatze guztia lokalki egiten da zure gailuan root gabe. Ez da telemetriarik biltzen.</string>
     <string name="about_libraries_title">Kode irekiko liburutegiak</string>
     <string name="about_libraries_body">AndroidX &amp; Material Components · OkHttp · Gson · JSch</string>
+
+    <!-- Pro / Freemium -->
+    <string name="pro_badge">PRO</string>
+    <string name="settings_pro_title">NetAnalyzer Pro</string>
+    <string name="settings_pro_subtitle_free">Desblokeatu funtzio guztiak · %1$s ordainketa bakarra</string>
+    <string name="settings_pro_subtitle_active">Plan Profesionala aktibo</string>
+
+    <string name="pro_title">NetAnalyzer Pro</string>
+    <string name="pro_hero_title_free">Igo Profesional planera</string>
+    <string name="pro_hero_subtitle_free">Ordainketa bakarra · Harpidetzarik gabe · Betiko</string>
+    <string name="pro_hero_title_active">Plan Profesionala aktibo</string>
+    <string name="pro_hero_subtitle_active">Eskerrik asko NetAnalyzer babesteagatik. Funtzio guztiak desblokeatuta daude.</string>
+    <string name="pro_features_section">BARNEKO ABANTAILAK</string>
+
+    <string name="pro_feature_deep_ports_title">Eskaneatze sakona (Top 500 eta 1000)</string>
+    <string name="pro_feature_deep_ports_desc">Joan 100 portu arruntetik harago gailu bakoitzeko ezkutuko zerbitzuak aurkitzeko.</string>
+    <string name="pro_feature_probes_title">Zuzeneko portu probak</string>
+    <string name="pro_feature_probes_desc">Aztertu HTTP/HTTPS goiburuak, TLS ziurtagiriak, SSH metodoak, host gakoak eta Telnet bannerrak.</string>
+    <string name="pro_feature_methods_title">Protokoloen eskuzko kontrola</string>
+    <string name="pro_feature_methods_desc">Aukeratu metodo indibidualak eta doitu SNMP, RDNS, TCP, ICMP, mDNS, SSDP, NetBIOS eta WSD.</string>
+    <string name="pro_feature_export_title">Esportatu, inportatu eta JSON kopiatu</string>
+    <string name="pro_feature_export_desc">Gorde, partekatu eta berreskuratu historiala, profil aurreratuak eta JSON kopiak arbelean.</string>
+    <string name="pro_feature_history_title">Eskaneatze historial osoa</string>
+    <string name="pro_feature_history_desc">Gorde gehienez 20 aurreko eskaneatze lokalki, azkena bakarrik beharrean.</string>
+    <string name="pro_feature_amoled_title">AMOLED beltz puruko itxura</string>
+    <string name="pro_feature_amoled_desc">OLED pantailetarako eta argi gutxiko inguruneetarako optimizatutako interfaze beltza.</string>
+
+    <string name="pro_cta_buy">Desblokeatu Pro</string>
+    <string name="pro_cta_restore">Berreskuratu erosketa</string>
+    <string name="pro_cta_processing">Prozesatzen…</string>
+    <string name="pro_footer_note">Google Play bidez modu seguruan kudeatuta. Desblokeatu ondoren lineaz kanpo funtzionatzen du.</string>
+
+    <string name="pro_event_purchase_success">NetAnalyzer Pro desblokeatuta!</string>
+    <string name="pro_event_purchase_pending">Erosketa Google Play-ren berrespenaren zain dago.</string>
+    <string name="pro_event_restore_success">Pro erosketa behar bezala berreskuratu da.</string>
+    <string name="pro_event_restore_empty">Ez da aurreko Pro erosketarik aurkitu kontu honetan.</string>
+    <string name="pro_event_already_owned">NetAnalyzer Pro aktibo dago jada.</string>
+    <string name="pro_event_unavailable">Google Play Billing ez dago erabilgarri orain. Saiatu geroago.</string>
+    <string name="pro_event_error">Ezin izan da erosketa osatu. Saiatu berriro.</string>
+
+    <string name="pro_debug_section">Aurrebista (Debug)</string>
+    <string name="pro_debug_switch_title">Pro plana simulatu</string>
+    <string name="pro_debug_switch_desc">Debug eraikuntzetan soilik ikusgai tokiko probetarako.</string>
+
+    <string name="port_details_probe_locked_http">Desblokeatu HTTP/HTTPS goiburuen zuzeneko ikuskapena, bide pertsonalizatuak eta TLS ziurtagiria NetAnalyzer Pro-rekin.</string>
+    <string name="port_details_probe_locked_ssh">Desblokeatu SSH autentifikazio metodoen eta host gakoaren ikuskapena NetAnalyzer Pro-rekin.</string>
+    <string name="port_details_probe_locked_telnet">Desblokeatu Telnet bannerren proba interaktiboa eta komando bidalketa NetAnalyzer Pro-rekin.</string>
+    <string name="port_details_unlock_pro">Desblokeatu Pro-rekin</string>
 </resources>

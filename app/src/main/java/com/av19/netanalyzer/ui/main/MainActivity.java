@@ -17,6 +17,7 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.fragment.app.Fragment;
 
 import com.av19.netanalyzer.R;
+import com.av19.netanalyzer.billing.BillingManager;
 import com.av19.netanalyzer.ui.base.BaseActivity;
 import com.av19.netanalyzer.ui.devices.DevicesFragment;
 import com.av19.netanalyzer.ui.home.HomeFragment;
@@ -38,6 +39,7 @@ public class MainActivity extends BaseActivity implements PermissionOnboardingDi
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
         setupWindow();
+        BillingManager.getInstance(this).startConnection();
 
         permissionLauncher = registerForActivityResult(
                 new ActivityResultContracts.RequestMultiplePermissions(),
@@ -77,6 +79,12 @@ public class MainActivity extends BaseActivity implements PermissionOnboardingDi
 
             return loadFragment(selectedFragment);
         });
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        BillingManager.getInstance(this).refreshPurchases();
     }
 
     private void setupWindow() {

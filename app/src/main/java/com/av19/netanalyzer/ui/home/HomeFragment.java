@@ -38,6 +38,8 @@ import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
 
 import com.av19.netanalyzer.R;
+import com.av19.netanalyzer.billing.ProFeature;
+import com.av19.netanalyzer.billing.ProManager;
 import com.av19.netanalyzer.data.DeviceInfo;
 import com.av19.netanalyzer.data.NetworkInfo;
 import com.av19.netanalyzer.data.ScanRecord;
@@ -45,6 +47,7 @@ import com.av19.netanalyzer.data.ScanState;
 import com.av19.netanalyzer.repository.ScanRepository;
 import com.av19.netanalyzer.service.ScanService;
 import com.av19.netanalyzer.ui.main.MainActivity;
+import com.av19.netanalyzer.ui.settings.ProUpgradeActivity;
 import com.av19.netanalyzer.utils.OpenRouterApiClient;
 import com.av19.netanalyzer.utils.PermissionManager;
 import com.av19.netanalyzer.utils.PreferencesManager;
@@ -90,6 +93,8 @@ public class HomeFragment extends Fragment implements ImportConfigDialogFragment
     private TextView tvDevicesCount;
     private TextView tvTimeElapsed;
     private TextView tvHistoryTime;
+    private TextView tvProBadge;
+    private ProManager proManager;
     private Handler timerHandler;
     private Runnable timerRunnable;
     private boolean timerRunning = false;
@@ -125,6 +130,11 @@ public class HomeFragment extends Fragment implements ImportConfigDialogFragment
         tvDevicesCount = view.findViewById(R.id.tv_devices_count);
         tvTimeElapsed = view.findViewById(R.id.tv_time_elapsed);
         tvHistoryTime = view.findViewById(R.id.tv_history_time);
+        tvProBadge = view.findViewById(R.id.tv_pro_badge);
+        proManager = ProManager.getInstance(requireContext());
+        styleProBadge(tvProBadge);
+        tvProBadge.setOnClickListener(v ->
+                startActivity(ProUpgradeActivity.createIntent(requireContext(), null)));
 
         OpenRouterApiClient.getInstance(requireContext());
 
@@ -147,14 +157,31 @@ public class HomeFragment extends Fragment implements ImportConfigDialogFragment
 
         // Copiar último escaneo al portapapeles al pulsar la tarjeta de historial
         MaterialCardView cardHistory = view.findViewById(R.id.card_history);
-        cardHistory.setOnClickListener(v -> copyLastScanToClipboard());
+        cardHistory.setOnClickListener(v -> {
+            if (!requirePro(ProFeature.EXPORT_IMPORT)) return;
+            copyLastScanToClipboard();
+        });
 
         // Botones de importar/exportar historial
         ImageButton btnImportHistory = view.findViewById(R.id.btn_import_history);
         ImageButton btnExportHistory = view.findViewById(R.id.btn_export_history);
 
-        btnImportHistory.setOnClickListener(v -> showImportHistoryDialog());
-        btnExportHistory.setOnClickListener(v -> exportScanHistory());
+        btnImportHistory.setOnClickListener(v -> {
+            if (!requirePro(ProFeature.EXPORT_IMPORT)) return;
+            showImportHistoryDialog();
+        });
+        btnExportHistory.setOnClickListener(v -> {
+            if (!requirePro(ProFeature.EXPORT_IMPORT)) return;
+            exportScanHistory();
+        });
+
+        proManager.getIsPro().observe(getViewLifecycleOwner(), isPro -> {
+            boolean pro = Boolean.TRUE.equals(isPro);
+            tvProBadge.setVisibility(pro ? View.VISIBLE : View.GONE);
+            float actionAlpha = pro ? 1.0f : 0.62f;
+            btnImportHistory.setAlpha(actionAlpha);
+            btnExportHistory.setAlpha(actionAlpha);
+        });
 
         btnScan.setOnClickListener(v -> {
             v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
@@ -196,6 +223,27 @@ public class HomeFragment extends Fragment implements ImportConfigDialogFragment
 
         // Observe state changes
         viewModel.getScanState().observe(getViewLifecycleOwner(), this::updateUi);
+    }
+
+    private boolean requirePro(@NonNull ProFeature feature) {
+        if (proManager.hasAccess(feature)) {
+            return true;
+        }
+        startActivity(ProUpgradeActivity.createIntent(requireContext(), feature));
+        return false;
+    }
+
+    private void styleProBadge(@NonNull TextView badge) {
+        float density = getResources().getDisplayMetrics().density;
+        int fillColor = isLightTheme ? 0x1F6200EE : 0x2903DAC5;
+        int strokeColor = isLightTheme ? 0x886200EE : 0xAA03DAC5;
+        int textColor = isLightTheme ? 0xFF6200EE : 0xFF03DAC5;
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(999f * density);
+        bg.setColor(fillColor);
+        bg.setStroke(Math.max(1, Math.round(density)), strokeColor);
+        badge.setBackground(bg);
+        badge.setTextColor(textColor);
     }
 
     private void copyLastScanToClipboard() {

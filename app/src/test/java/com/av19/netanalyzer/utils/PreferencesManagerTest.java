@@ -161,6 +161,18 @@ public class PreferencesManagerTest {
     }
 
     @Test
+    public void addScanRecord_withCustomMaxEntries_keepsOnlyLatest() {
+        preferencesManager.addScanRecord(1000L, 10L, 2, new ArrayList<>(), 1);
+        preferencesManager.addScanRecord(2000L, 15L, 4, new ArrayList<>(), 1);
+        preferencesManager.addScanRecord(3000L, 20L, 6, new ArrayList<>(), 1);
+
+        List<ScanRecord> history = preferencesManager.getScanHistory();
+        assertEquals(1, history.size());
+        assertEquals(3000L, history.get(0).getTimestamp());
+        assertEquals(6, history.get(0).getDeviceCount());
+    }
+
+    @Test
     public void addScanRecord_storesDevicesCorrectly() {
         List<DeviceInfo> devices = new ArrayList<>();
         DeviceInfo device = new DeviceInfo();

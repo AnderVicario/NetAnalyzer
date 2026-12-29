@@ -19,3 +19,10 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+-keepattributes Signature
+-keepattributes *Annotation*
+-keepattributes InnerClasses,EnclosingMethod
+
+-keep class com.av19.netanalyzer.data.** { *; }
+-keep class com.av19.netanalyzer.ui.home.MethodConfigDialogFragment$PortTimeoutPair { *; }

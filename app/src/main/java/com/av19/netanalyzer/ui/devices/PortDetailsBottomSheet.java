@@ -31,12 +31,15 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
 import com.av19.netanalyzer.R;
+import com.av19.netanalyzer.billing.ProFeature;
+import com.av19.netanalyzer.billing.ProManager;
 import com.av19.netanalyzer.probe.HttpHeadersProbe;
 import com.av19.netanalyzer.probe.PortProbe;
 import com.av19.netanalyzer.probe.PortProbeRegistry;
 import com.av19.netanalyzer.probe.PortProbeResult;
 import com.av19.netanalyzer.probe.SshAuthMethodsProbe;
 import com.av19.netanalyzer.probe.TelnetProbe;
+import com.av19.netanalyzer.ui.settings.ProUpgradeActivity;
 import com.av19.netanalyzer.utils.NetUtils;
 import com.av19.netanalyzer.utils.SnackbarUtils;
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment;
@@ -91,6 +94,12 @@ public class PortDetailsBottomSheet extends BottomSheetDialogFragment {
     private LinearLayout terminalContainer;
     private TextView outputText;
     private TextView errorText;
+    private LinearLayout probeLockedContainer;
+    private TextView probeLockedBadge;
+    private TextView probeLockedText;
+    private MaterialButton unlockProButton;
+    private ProManager proManager;
+    private boolean probeStartedForPro = false;
     private boolean isLightTheme;
 
     @NonNull
@@ -184,6 +193,11 @@ public class PortDetailsBottomSheet extends BottomSheetDialogFragment {
         terminalContainer = view.findViewById(R.id.portDetailsTerminalContainer);
         outputText = view.findViewById(R.id.portDetailsOutputText);
         errorText = view.findViewById(R.id.portDetailsErrorText);
+        probeLockedContainer = view.findViewById(R.id.portDetailsProbeLockedContainer);
+        probeLockedBadge = view.findViewById(R.id.portDetailsProbeLockedBadge);
+        probeLockedText = view.findViewById(R.id.portDetailsProbeLockedText);
+        unlockProButton = view.findViewById(R.id.portDetailsUnlockProButton);
+        proManager = ProManager.getInstance(ctx);
 
         // Styled rounded cards matching app theme
         applyCardBackground(ctx, browserContainer, 14f,
@@ -198,6 +212,13 @@ public class PortDetailsBottomSheet extends BottomSheetDialogFragment {
         applyCardBackground(ctx, terminalContainer, 12f,
                 resolveThemeColor(ctx, R.attr.colorTerminal),
                 isLightTheme ? 0x22000000 : 0x2AFFFFFF);
+        applyCardBackground(ctx, probeLockedContainer, 14f,
+                isLightTheme ? 0x106200EE : 0x1A8E2DE2,
+                isLightTheme ? 0x556200EE : 0x66BB86FC);
+        applyCardBackground(ctx, probeLockedBadge, 999f,
+                isLightTheme ? 0x1F6200EE : 0x29BB86FC,
+                isLightTheme ? 0x776200EE : 0x88BB86FC);
+        probeLockedBadge.setTextColor(isLightTheme ? 0xFF6200EE : 0xFFBB86FC);
 
         // Header
         if (serviceName != null && !serviceName.trim().isEmpty()) {
@@ -273,14 +294,50 @@ public class PortDetailsBottomSheet extends BottomSheetDialogFragment {
             return false;
         });
 
-        // Extensible live probe
+        unlockProButton.setOnClickListener(v ->
+                startActivity(ProUpgradeActivity.createIntent(requireContext(), ProFeature.LIVE_PORT_PROBES)));
+
+        // Extensible live probe (gated to Pro)
         activeProbe = PortProbeRegistry.findProbe(port, serviceName);
         if (activeProbe != null && !hostIp.trim().isEmpty()) {
             configureProbeSection(activeProbe);
             probeSection.setVisibility(View.VISIBLE);
-            runActiveProbe();
+            probeStartedForPro = false;
+            proManager.getIsPro().observe(getViewLifecycleOwner(), isPro ->
+                    updateProbeAccessUi(Boolean.TRUE.equals(isPro)));
         } else {
             probeSection.setVisibility(View.GONE);
+        }
+    }
+
+    private void updateProbeAccessUi(boolean isPro) {
+        if (activeProbe == null) return;
+        if (isPro) {
+            probeLockedContainer.setVisibility(View.GONE);
+            pathRow.setVisibility(View.VISIBLE);
+            copyButton.setVisibility(View.VISIBLE);
+            retryButton.setVisibility(View.VISIBLE);
+            if (!probeStartedForPro) {
+                probeStartedForPro = true;
+                runActiveProbe();
+            }
+        } else {
+            probeStartedForPro = false;
+            probeGeneration.incrementAndGet();
+            pathRow.setVisibility(View.GONE);
+            copyButton.setVisibility(View.GONE);
+            retryButton.setVisibility(View.GONE);
+            probeBadge.setVisibility(View.GONE);
+            loadingRow.setVisibility(View.GONE);
+            tlsSummaryContainer.setVisibility(View.GONE);
+            terminalContainer.setVisibility(View.GONE);
+            errorText.setVisibility(View.GONE);
+
+            int lockedMsgRes = isSshProbe()
+                    ? R.string.port_details_probe_locked_ssh
+                    : (isTelnetProbe() ? R.string.port_details_probe_locked_telnet : R.string.port_details_probe_locked_http);
+            probeLockedText.setText(lockedMsgRes);
+            probeLockedContainer.setVisibility(View.VISIBLE);
         }
     }
 

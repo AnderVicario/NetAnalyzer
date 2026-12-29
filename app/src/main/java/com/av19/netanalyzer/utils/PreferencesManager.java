@@ -89,10 +89,15 @@ public class PreferencesManager {
 
     // --- Historial de escaneos ---
     public void addScanRecord(long timestamp, long durationSec, int deviceCount, List<DeviceInfo> devices) {
+        addScanRecord(timestamp, durationSec, deviceCount, devices, MAX_HISTORY);
+    }
+
+    public void addScanRecord(long timestamp, long durationSec, int deviceCount, List<DeviceInfo> devices, int maxEntries) {
+        int limit = Math.max(1, maxEntries);
         List<ScanRecord> history = getScanHistory();
         history.add(0, new ScanRecord(timestamp, durationSec, deviceCount, devices));
-        if (history.size() > MAX_HISTORY) {
-            history = history.subList(0, MAX_HISTORY);
+        if (history.size() > limit) {
+            history = new ArrayList<>(history.subList(0, limit));
         }
         saveScanHistory(history);
     }

@@ -220,8 +220,18 @@ public class SettingsAdapter extends RecyclerView.Adapter<SettingsAdapter.ViewHo
             final int index = i;
             View optionView = LayoutInflater.from(context).inflate(R.layout.settings_option_item, container, false);
             TextView textView = optionView.findViewById(R.id.option_text);
+            TextView proBadge = optionView.findViewById(R.id.option_pro_badge);
             ImageView checkView = optionView.findViewById(R.id.option_check);
             textView.setText(options[i]);
+            boolean locked = item.isOptionLocked(index);
+            if (proBadge != null) {
+                if (locked) {
+                    styleProBadge(proBadge);
+                    proBadge.setVisibility(View.VISIBLE);
+                } else {
+                    proBadge.setVisibility(View.GONE);
+                }
+            }
             checkView.setVisibility(index == selectedIndex ? View.VISIBLE : View.INVISIBLE);
             holder.optionCheckViews.add(checkView);
 
@@ -246,7 +256,25 @@ public class SettingsAdapter extends RecyclerView.Adapter<SettingsAdapter.ViewHo
         return typedValue.data;
     }
 
+    private void styleProBadge(TextView badge) {
+        float density = context.getResources().getDisplayMetrics().density;
+        int primaryColor = getColorFromAttr(androidx.appcompat.R.attr.colorPrimary);
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setCornerRadius(999f * density);
+        bg.setColor((primaryColor & 0x00FFFFFF) | 0x22000000);
+        bg.setStroke(Math.max(1, Math.round(density)), (primaryColor & 0x00FFFFFF) | 0x88000000);
+        badge.setBackground(bg);
+        badge.setTextColor(primaryColor);
+    }
+
     private void handleOptionSelection(ViewHolder holder, SettingsItem item, int position, int optionIndex) {
+        if (item.isOptionLocked(optionIndex)) {
+            if (listener != null) {
+                listener.onLockedOptionClicked(item, optionIndex);
+            }
+            return;
+        }
+
         String currentValue = prefs.getString(item.getSettingKey(), "");
         String newValue = item.getOptionValues()[optionIndex];
 
@@ -386,6 +414,9 @@ public class SettingsAdapter extends RecyclerView.Adapter<SettingsAdapter.ViewHo
         void onSwitchChanged(SettingsItem item, boolean isChecked, int position);
 
         void onKeyChanged(SettingsItem item, String newValue);
+
+        default void onLockedOptionClicked(SettingsItem item, int optionIndex) {
+        }
     }
 
     // ==================== VIEWHOLDER ====================

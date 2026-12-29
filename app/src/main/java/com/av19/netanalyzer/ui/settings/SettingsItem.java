@@ -10,6 +10,7 @@ public class SettingsItem {
     private String textValue;
     private String[] options;
     private String[] optionValues;
+    private boolean[] lockedOptions;
     private int selectedOptionIndex;
 
     public SettingsItem(int iconRes, String title, String subtitle, Type type, Boolean switchValue, String settingKey) {
@@ -87,6 +88,18 @@ public class SettingsItem {
 
     public void setSelectedOptionIndex(int index) {
         this.selectedOptionIndex = index;
+    }
+
+    public boolean[] getLockedOptions() {
+        return lockedOptions;
+    }
+
+    public void setLockedOptions(boolean[] lockedOptions) {
+        this.lockedOptions = lockedOptions;
+    }
+
+    public boolean isOptionLocked(int index) {
+        return lockedOptions != null && index >= 0 && index < lockedOptions.length && lockedOptions[index];
     }
 
     public String getSettingKey() {
