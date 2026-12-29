@@ -5,11 +5,11 @@ import android.annotation.SuppressLint;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
-import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.pm.ServiceInfo;
 import android.net.ConnectivityManager;
 import android.net.LinkAddress;
 import android.net.LinkProperties;
@@ -25,9 +25,10 @@ import android.os.Looper;
 import android.util.Log;
 
 import androidx.annotation.Nullable;
-import androidx.core.app.NotificationCompat;
+import androidx.core.app.ServiceCompat;
 
 import com.av19.netanalyzer.R;
+import com.av19.netanalyzer.billing.ProManager;
 import com.av19.netanalyzer.data.DeviceInfo;
 import com.av19.netanalyzer.data.ListDeviceInfo;
 import com.av19.netanalyzer.data.NetworkInfo;
@@ -72,6 +73,9 @@ public class ScanService extends Service {
     private Handler mainHandler;
     private long lastNotificationUpdate = 0;
     private long scanStartTime;
+    private volatile ScanState.Phase lastNotifiedPhase = null;
+    private volatile int lastDiscoveryPercent = 0;
+    private volatile boolean discoveryProgressReceived = false;
 
     @Override
     public void onCreate() {
@@ -97,11 +101,23 @@ public class ScanService extends Service {
             return START_NOT_STICKY;
         }
 
-        String scanMethod = getScanMethod(intent);
-        String scanLevel = getScanLevel(intent);
+        ProManager proManager = ProManager.getInstance(this);
+        String scanMethod = proManager.getEffectiveScanMethod(getScanMethod(intent));
+        String scanLevel = proManager.getEffectiveScanLevel(getScanLevel(intent));
         int[] ports = NetUtils.loadPortsFromAssets(this, "top" + scanLevel + ".txt");
 
-        startForeground(NOTIFICATION_ID, createNotification(getString(R.string.scan_starting)));
+        this.scanStartTime = System.currentTimeMillis();
+        this.lastNotifiedPhase = ScanState.Phase.DISCOVERY;
+        this.lastDiscoveryPercent = 0;
+        this.discoveryProgressReceived = false;
+        Notification initialNotification = ScanNotificationHelper.buildNotification(
+                this, CHANNEL_ID, ScanNotificationHelper.ProgressSnapshot.starting(this.scanStartTime));
+        ServiceCompat.startForeground(
+                this,
+                NOTIFICATION_ID,
+                initialNotification,
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ? ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC : 0
+        );
         startScan(scanMethod, ports);
 
         return START_NOT_STICKY;
@@ -114,7 +130,6 @@ public class ScanService extends Service {
         OpenRouterApiClient.getInstance(this);
         final CancellationToken scanToken = new CancellationToken();
         this.cancellationToken = scanToken;
-        this.scanStartTime = System.currentTimeMillis();
 
         NetworkInfo networkInfo = collectNetworkInfo();
         if (networkInfo == null) {
@@ -199,10 +214,15 @@ public class ScanService extends Service {
                 }
                 // Tomamos una instantánea de los dispositivos ya descubiertos y fusionados
                 List<DeviceInfo> snapshot = discoveredDevices.getDevices();
+                lastDiscoveryPercent = globalProgress;
+                boolean firstProgress = !discoveryProgressReceived;
+                discoveryProgressReceived = true;
                 repository.setScanning(globalProgress, ScanState.Phase.DISCOVERY, methodName, null,
                         snapshot, networkInfo, progressSnapshot, doneCount, totalCount);
-                String text = String.format(getString(R.string.scan_discovery_progress), methodName, globalProgress);
-                updateNotification(text, scanToken);
+                ScanNotificationHelper.ProgressSnapshot notifSnapshot =
+                        ScanNotificationHelper.ProgressSnapshot.discovery(
+                                globalProgress, snapshot.size(), false, scanStartTime);
+                updateNotification(notifSnapshot, scanToken, firstProgress);
             }
 
             @Override
@@ -214,8 +234,16 @@ public class ScanService extends Service {
                 DeviceInfo merged = discoveredDevices.addOrUpdate(device);
                 // Enriquecimiento común (roles, OS por TTL, etc.)
                 FingerprintManager.getInstance().enrichDevice(merged, networkInfo);
-                String text = String.format(getString(R.string.scan_device_found), merged.getIp());
-                updateNotification(text, scanToken);
+                if (lastNotifiedPhase == ScanState.Phase.DISCOVERY) {
+                    ScanNotificationHelper.ProgressSnapshot notifSnapshot =
+                            ScanNotificationHelper.ProgressSnapshot.discovery(
+                                    lastDiscoveryPercent,
+                                    discoveredDevices.getDevices().size(),
+                                    !discoveryProgressReceived,
+                                    scanStartTime
+                            );
+                    updateNotification(notifSnapshot, scanToken, false);
+                }
                 // No actualizamos el repositorio aquí para evitar demasiadas notificaciones;
                 // la UI se actualizará en onDiscoveryProgress.
             }
@@ -225,9 +253,18 @@ public class ScanService extends Service {
                 if (scanToken.isCancelled() || scanToken != cancellationToken) {
                     return;
                 }
-                int percent = (int) ((current / (float) total) * 100);
-                String text = String.format(getString(R.string.scan_port_scan_progress), currentIp, percent);
-                updateNotification(text, scanToken);
+                int percent = total > 0 ? (int) ((current / (float) total) * 100) : 0;
+                int openPortsCount = 0;
+                for (DeviceInfo d : currentDevices) {
+                    if (d.getOpenPorts() != null) {
+                        openPortsCount += d.getOpenPorts().size();
+                    }
+                }
+                boolean phaseChanged = lastNotifiedPhase != ScanState.Phase.PORT_SCAN;
+                ScanNotificationHelper.ProgressSnapshot notifSnapshot =
+                        ScanNotificationHelper.ProgressSnapshot.portScan(
+                                current, total, openPortsCount, scanStartTime);
+                updateNotification(notifSnapshot, scanToken, phaseChanged || current == total);
                 // Usamos directamente la lista proporcionada por el scanner (ya contiene los puertos actualizados)
                 repository.setScanning(percent, ScanState.Phase.PORT_SCAN, "NIO", currentIp,
                         currentDevices, networkInfo, Collections.emptyMap(), current, total);
@@ -248,7 +285,8 @@ public class ScanService extends Service {
                 int deviceCount = devices.size();
 
                 PreferencesManager pm = new PreferencesManager(getApplicationContext());
-                pm.addScanRecord(System.currentTimeMillis(), duration, deviceCount, devices);
+                int maxHistory = ProManager.getInstance(getApplicationContext()).getMaxHistoryCount();
+                pm.addScanRecord(System.currentTimeMillis(), duration, deviceCount, devices, maxHistory);
 
                 // Notificar a la UI (repositorio)
                 repository.setCompleted(devices, networkInfo);
@@ -459,37 +497,30 @@ public class ScanService extends Service {
                 .getString("scan_level", "100");
     }
 
-    private void updateNotification(String text, CancellationToken scanToken) {
+    private void updateNotification(
+            ScanNotificationHelper.ProgressSnapshot snapshot,
+            CancellationToken scanToken,
+            boolean forceImmediate
+    ) {
         if (scanToken.isCancelled() || scanToken != cancellationToken) {
             return;
         }
         long now = System.currentTimeMillis();
-        if (now - lastNotificationUpdate < NOTIFICATION_THROTTLE_MS) {
+        if (!forceImmediate && now - lastNotificationUpdate < NOTIFICATION_THROTTLE_MS) {
             return;
         }
         lastNotificationUpdate = now;
+        lastNotifiedPhase = snapshot.phase;
         mainHandler.post(() -> {
             if (scanToken.isCancelled() || scanToken != cancellationToken) {
                 return;
             }
             NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-            nm.notify(NOTIFICATION_ID, createNotification(text));
+            if (nm != null) {
+                Notification notification = ScanNotificationHelper.buildNotification(this, CHANNEL_ID, snapshot);
+                nm.notify(NOTIFICATION_ID, notification);
+            }
         });
-    }
-
-    private Notification createNotification(String content) {
-        Intent stopIntent = new Intent(this, ScanService.class);
-        stopIntent.setAction("STOP_SCAN");
-        PendingIntent stopPendingIntent = PendingIntent.getService(this, 0, stopIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-
-        return new NotificationCompat.Builder(this, CHANNEL_ID)
-                .setContentTitle(getString(R.string.notification_title))
-                .setContentText(content)
-                .setSmallIcon(R.drawable.ic_notification)
-                .addAction(R.drawable.ic_stop, getString(R.string.notification_stop_action), stopPendingIntent)
-                .setOngoing(true)
-                .build();
     }
 
     private void createNotificationChannel() {
@@ -498,8 +529,11 @@ public class ScanService extends Service {
                     CHANNEL_ID,
                     getString(R.string.notification_channel_name),
                     NotificationManager.IMPORTANCE_LOW);
+            channel.setShowBadge(false);
             NotificationManager manager = getSystemService(NotificationManager.class);
-            manager.createNotificationChannel(channel);
+            if (manager != null) {
+                manager.createNotificationChannel(channel);
+            }
         }
     }
 

@@ -4,10 +4,10 @@
     <selectionStates>
       <SelectionState runConfigName="app">
         <option name="selectionMode" value="DROPDOWN" />
-        <DropdownSelection timestamp="2026-05-25T20:55:10.698163501Z">
+        <DropdownSelection timestamp="2026-12-29T15:06:46.442323345Z">
           <Target type="DEFAULT_BOOT">
             <handle>
-              <DeviceId pluginId="PhysicalDevice" identifier="serial=R5CWC37QK8E" />
+              <DeviceId pluginId="LocalEmulator" identifier="path=/home/avicario/.android/avd/Medium_Phone.avd" />
             </handle>
           </Target>
         </DropdownSelection>

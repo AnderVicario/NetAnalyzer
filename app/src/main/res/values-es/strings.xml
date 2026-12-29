@@ -96,6 +96,13 @@
         <item quantity="one">%d dispositivo</item>
         <item quantity="other">%d dispositivos</item>
     </plurals>
+    <string name="notification_phase_discovery">Descubriendo dispositivos</string>
+    <string name="notification_phase_port_scan">Escaneando puertos</string>
+    <string name="notification_hosts_progress">%1$d/%2$d dispositivos</string>
+    <plurals name="notification_open_ports_count">
+        <item quantity="one">%d puerto abierto</item>
+        <item quantity="other">%d puertos abiertos</item>
+    </plurals>
 
     <!-- ==================== NUEVAS (para los layouts, sin conflicto) ==================== -->
     <string name="system_status">ESTADO DEL SISTEMA</string>

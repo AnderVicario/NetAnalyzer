@@ -95,6 +95,13 @@
         <item quantity="one">Gailu %d</item>
         <item quantity="other">%d gailu</item>
     </plurals>
+    <string name="notification_phase_discovery">Gailuak aurkitzen</string>
+    <string name="notification_phase_port_scan">Portuak eskaneatzen</string>
+    <string name="notification_hosts_progress">%1$d/%2$d gailu</string>
+    <plurals name="notification_open_ports_count">
+        <item quantity="one">Portu ireki %d</item>
+        <item quantity="other">%d portu ireki</item>
+    </plurals>
 
     <!-- ==================== BERRIAK (diseinuetarako, gatazkarik gabe) ==================== -->
     <string name="system_status">SISTEMAREN EGOERA</string>
