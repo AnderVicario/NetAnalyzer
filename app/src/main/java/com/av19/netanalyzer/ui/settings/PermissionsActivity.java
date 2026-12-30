@@ -1,10 +1,12 @@
 package com.av19.netanalyzer.ui.settings;
 
 import android.content.Intent;
+import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.util.TypedValue;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.widget.ImageView;
@@ -26,7 +28,6 @@ import com.av19.netanalyzer.ui.base.BaseActivity;
 import com.av19.netanalyzer.utils.PermissionManager;
 import com.av19.netanalyzer.utils.SnackbarUtils;
 import com.google.android.material.appbar.MaterialToolbar;
-import com.google.android.material.button.MaterialButton;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -102,6 +103,9 @@ public class PermissionsActivity extends BaseActivity {
                 PermissionManager.getVisiblePermissionGroups(Build.VERSION.SDK_INT, PermissionManager.getTargetSdk(this));
 
         for (PermissionManager.PermissionGroup group : visibleGroups) {
+            if (container.getChildCount() > 0) {
+                container.addView(createDivider());
+            }
             View card = inflater.inflate(R.layout.item_permission_card, container, false);
             ImageView ivIcon = card.findViewById(R.id.ivPermIcon);
             TextView tvTitle = card.findViewById(R.id.tvPermTitle);
@@ -122,7 +126,7 @@ public class PermissionsActivity extends BaseActivity {
             container.addView(card);
         }
 
-        MaterialButton btnSystemSettings = findViewById(R.id.btnOpenSystemSettings);
+        View btnSystemSettings = findViewById(R.id.btnOpenSystemSettings);
         btnSystemSettings.setOnClickListener(v -> openAppPermissionSettings());
     }
 
@@ -146,6 +150,13 @@ public class PermissionsActivity extends BaseActivity {
                 ? R.string.settings_perm_status_granted
                 : (compatBlocked ? R.string.settings_perm_status_blocked : R.string.settings_perm_status_denied);
         holder.tvStatus.setText(statusRes);
+        if (granted) {
+            holder.tvStatus.setTextColor(resolveThemeColor(androidx.appcompat.R.attr.colorPrimary));
+            holder.tvStatus.setAlpha(1.0f);
+        } else {
+            holder.tvStatus.setTextColor(resolveThemeColor(com.google.android.material.R.attr.colorOnSurface));
+            holder.tvStatus.setAlpha(compatBlocked ? 0.85f : 0.62f);
+        }
 
         holder.switchView.setOnCheckedChangeListener(null);
         holder.switchView.setChecked(granted);
@@ -177,6 +188,25 @@ public class PermissionsActivity extends BaseActivity {
                 openAppPermissionSettings();
             }
         });
+    }
+
+    private View createDivider() {
+        float density = getResources().getDisplayMetrics().density;
+        View divider = new View(this);
+        divider.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                Math.max(1, Math.round(density))
+        ));
+        divider.setBackgroundColor(resolveThemeColor(android.R.attr.colorBackground));
+        return divider;
+    }
+
+    private int resolveThemeColor(int attr) {
+        TypedValue tv = new TypedValue();
+        if (getTheme().resolveAttribute(attr, tv, true)) {
+            return tv.data;
+        }
+        return Color.WHITE;
     }
 
     private void openAppPermissionSettings() {

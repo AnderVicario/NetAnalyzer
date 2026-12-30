@@ -4,10 +4,9 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.util.TypedValue;
-import android.view.Gravity;
+import android.view.LayoutInflater;
 import android.view.View;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -19,7 +18,6 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.StringRes;
 import androidx.appcompat.widget.SwitchCompat;
-import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -44,16 +42,14 @@ public class ProUpgradeActivity extends BaseActivity implements BillingManager.P
     private ProFeature highlightFeature;
 
     private View rootView;
-    private LinearLayout heroCard;
-    private ImageView ivHeroIcon;
-    private TextView tvHeroBadge;
     private TextView tvHeroTitle;
     private TextView tvHeroPrice;
     private TextView tvHeroSubtitle;
+    private ImageView ivActiveCheck;
+    private LinearLayout actionsContainer;
     private LinearLayout featuresContainer;
     private MaterialButton btnBuy;
     private MaterialButton btnRestore;
-    private boolean isLightTheme;
     private String currentPrice = ProManager.FALLBACK_PRICE;
     private boolean currentProcessing = false;
     private boolean currentIsPro = false;
@@ -85,7 +81,6 @@ public class ProUpgradeActivity extends BaseActivity implements BillingManager.P
 
         proManager = ProManager.getInstance(this);
         billingManager = BillingManager.getInstance(this);
-        isLightTheme = detectLightTheme(this);
 
         String highlightName = getIntent().getStringExtra(EXTRA_HIGHLIGHT_FEATURE);
         if (highlightName != null) {
@@ -96,12 +91,11 @@ public class ProUpgradeActivity extends BaseActivity implements BillingManager.P
             }
         }
 
-        heroCard = findViewById(R.id.proHeroCard);
-        ivHeroIcon = findViewById(R.id.ivProHeroIcon);
-        tvHeroBadge = findViewById(R.id.tvProHeroBadge);
         tvHeroTitle = findViewById(R.id.tvProHeroTitle);
         tvHeroPrice = findViewById(R.id.tvProHeroPrice);
         tvHeroSubtitle = findViewById(R.id.tvProHeroSubtitle);
+        ivActiveCheck = findViewById(R.id.ivProActiveCheck);
+        actionsContainer = findViewById(R.id.proActionsContainer);
         featuresContainer = findViewById(R.id.proFeaturesContainer);
         btnBuy = findViewById(R.id.btnProBuy);
         btnRestore = findViewById(R.id.btnProRestore);
@@ -144,37 +138,19 @@ public class ProUpgradeActivity extends BaseActivity implements BillingManager.P
 
     private void renderState() {
         if (currentIsPro) {
-            int accentColor = isLightTheme ? 0xFF00796B : 0xFF03DAC5;
-            applyRoundedBackground(heroCard, 18f,
-                    isLightTheme ? 0x1600897B : 0x1F03DAC5,
-                    isLightTheme ? 0x6600897B : 0x7703DAC5);
-            ivHeroIcon.setColorFilter(accentColor);
-            applyBadgeBackground(tvHeroBadge,
-                    isLightTheme ? 0x2400897B : 0x2903DAC5,
-                    isLightTheme ? 0x8800897B : 0x9903DAC5,
-                    accentColor);
             tvHeroTitle.setText(R.string.pro_hero_title_active);
-            tvHeroPrice.setVisibility(View.GONE);
             tvHeroSubtitle.setText(R.string.pro_hero_subtitle_active);
-            btnBuy.setVisibility(View.GONE);
-            btnRestore.setVisibility(View.GONE);
+            tvHeroPrice.setVisibility(View.GONE);
+            ivActiveCheck.setVisibility(View.VISIBLE);
+            actionsContainer.setVisibility(View.GONE);
         } else {
-            int primaryColor = resolveThemeColor(androidx.appcompat.R.attr.colorPrimary);
-            applyRoundedBackground(heroCard, 18f,
-                    isLightTheme ? 0x106200EE : 0x1A8E2DE2,
-                    isLightTheme ? 0x446200EE : 0x55BB86FC);
-            ivHeroIcon.setColorFilter(primaryColor);
-            applyBadgeBackground(tvHeroBadge,
-                    isLightTheme ? 0x1F6200EE : 0x29BB86FC,
-                    isLightTheme ? 0x776200EE : 0x88BB86FC,
-                    primaryColor);
             tvHeroTitle.setText(R.string.pro_hero_title_free);
             tvHeroPrice.setText(currentPrice);
             tvHeroPrice.setVisibility(View.VISIBLE);
             tvHeroSubtitle.setText(R.string.pro_hero_subtitle_free);
+            ivActiveCheck.setVisibility(View.GONE);
+            actionsContainer.setVisibility(View.VISIBLE);
 
-            btnBuy.setVisibility(View.VISIBLE);
-            btnRestore.setVisibility(View.VISIBLE);
             btnBuy.setEnabled(!currentProcessing);
             btnRestore.setEnabled(!currentProcessing);
             btnBuy.setText(currentProcessing
@@ -185,102 +161,72 @@ public class ProUpgradeActivity extends BaseActivity implements BillingManager.P
 
     private void buildFeatureRows() {
         featuresContainer.removeAllViews();
-        addFeatureRow(ProFeature.DEEP_PORT_SCAN, R.drawable.ic_scan,
+        LayoutInflater inflater = LayoutInflater.from(this);
+        addFeatureRow(inflater, ProFeature.DEEP_PORT_SCAN, R.drawable.ic_scan,
                 R.string.pro_feature_deep_ports_title, R.string.pro_feature_deep_ports_desc);
-        addFeatureRow(ProFeature.LIVE_PORT_PROBES, R.drawable.ic_probe,
+        addFeatureRow(inflater, ProFeature.LIVE_PORT_PROBES, R.drawable.ic_probe,
                 R.string.pro_feature_probes_title, R.string.pro_feature_probes_desc);
-        addFeatureRow(ProFeature.MANUAL_METHOD_TUNING, R.drawable.ic_advanced,
+        addFeatureRow(inflater, ProFeature.MANUAL_METHOD_TUNING, R.drawable.ic_advanced,
                 R.string.pro_feature_methods_title, R.string.pro_feature_methods_desc);
-        addFeatureRow(ProFeature.EXPORT_IMPORT, R.drawable.ic_export,
+        addFeatureRow(inflater, ProFeature.EXPORT_IMPORT, R.drawable.ic_export,
                 R.string.pro_feature_export_title, R.string.pro_feature_export_desc);
-        addFeatureRow(ProFeature.FULL_HISTORY, R.drawable.ic_document,
+        addFeatureRow(inflater, ProFeature.FULL_HISTORY, R.drawable.ic_document,
                 R.string.pro_feature_history_title, R.string.pro_feature_history_desc);
-        addFeatureRow(ProFeature.AMOLED_THEME, R.drawable.ic_theme,
+        addFeatureRow(inflater, ProFeature.AMOLED_THEME, R.drawable.ic_theme,
                 R.string.pro_feature_amoled_title, R.string.pro_feature_amoled_desc);
     }
 
     private void addFeatureRow(
+            @NonNull LayoutInflater inflater,
             @NonNull ProFeature feature,
             @DrawableRes int iconRes,
             @StringRes int titleRes,
             @StringRes int descRes
     ) {
-        float density = getResources().getDisplayMetrics().density;
-        boolean highlighted = feature == highlightFeature;
-
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.HORIZONTAL);
-        card.setGravity(Gravity.CENTER_VERTICAL);
-        int pad = Math.round(14 * density);
-        card.setPadding(pad, pad, pad, pad);
-
-        LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-        );
-        cardLp.bottomMargin = Math.round(10 * density);
-        card.setLayoutParams(cardLp);
-
-        if (highlighted) {
-            applyRoundedBackground(card, 14f,
-                    isLightTheme ? 0x166200EE : 0x24BB86FC,
-                    isLightTheme ? 0x996200EE : 0xBB03DAC5);
-        } else {
-            applyRoundedBackground(card, 14f,
-                    resolveThemeColor(com.google.android.material.R.attr.colorSurface),
-                    resolveThemeColor(R.attr.colorBackground10));
+        if (featuresContainer.getChildCount() > 0) {
+            featuresContainer.addView(createDivider());
         }
 
-        ImageView icon = new ImageView(this);
-        int iconSize = Math.round(24 * density);
-        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(iconSize, iconSize);
-        iconLp.setMarginEnd(Math.round(14 * density));
-        icon.setLayoutParams(iconLp);
-        icon.setImageDrawable(ContextCompat.getDrawable(this, iconRes));
-        icon.setColorFilter(highlighted
-                ? resolveThemeColor(androidx.appcompat.R.attr.colorPrimary)
-                : resolveThemeColor(com.google.android.material.R.attr.colorOnSurface));
-        card.addView(icon);
+        View row = inflater.inflate(R.layout.item_pro_feature, featuresContainer, false);
+        View highlightBar = row.findViewById(R.id.viewFeatureHighlightBar);
+        ImageView icon = row.findViewById(R.id.ivFeatureIcon);
+        TextView title = row.findViewById(R.id.tvFeatureTitle);
+        TextView desc = row.findViewById(R.id.tvFeatureDesc);
 
-        LinearLayout textCol = new LinearLayout(this);
-        textCol.setOrientation(LinearLayout.VERTICAL);
-        textCol.setLayoutParams(new LinearLayout.LayoutParams(
-                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-
-        TextView title = new TextView(this);
+        icon.setImageResource(iconRes);
         title.setText(titleRes);
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
-        title.setTypeface(null, Typeface.BOLD);
-        title.setTextColor(resolveThemeColor(com.google.android.material.R.attr.colorOnBackground));
-        textCol.addView(title);
-
-        TextView desc = new TextView(this);
         desc.setText(descRes);
-        desc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-        desc.setAlpha(0.75f);
-        desc.setTextColor(resolveThemeColor(com.google.android.material.R.attr.colorOnSurface));
-        LinearLayout.LayoutParams descLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-        );
-        descLp.topMargin = Math.round(2 * density);
-        desc.setLayoutParams(descLp);
-        textCol.addView(desc);
 
-        card.addView(textCol);
-        featuresContainer.addView(card);
+        if (feature == highlightFeature) {
+            int primaryColor = resolveThemeColor(androidx.appcompat.R.attr.colorPrimary);
+            highlightBar.setVisibility(View.VISIBLE);
+            icon.setColorFilter(primaryColor);
+            icon.setAlpha(1.0f);
+            title.setTypeface(null, Typeface.BOLD);
+            title.setTextColor(primaryColor);
+        }
+
+        featuresContainer.addView(row);
+    }
+
+    private View createDivider() {
+        float density = getResources().getDisplayMetrics().density;
+        View divider = new View(this);
+        divider.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                Math.max(1, Math.round(density))
+        ));
+        divider.setBackgroundColor(resolveThemeColor(android.R.attr.colorBackground));
+        return divider;
     }
 
     private void setupDebugCardIfNeeded() {
-        LinearLayout debugCard = findViewById(R.id.proDebugCard);
+        View debugSection = findViewById(R.id.proDebugSection);
         if (!BuildConfig.DEBUG) {
-            debugCard.setVisibility(View.GONE);
+            debugSection.setVisibility(View.GONE);
             return;
         }
-        debugCard.setVisibility(View.VISIBLE);
-        applyRoundedBackground(debugCard, 14f,
-                isLightTheme ? 0x18FFC107 : 0x1AFFBB55,
-                isLightTheme ? 0x66FFC107 : 0x66FFBB55);
+        debugSection.setVisibility(View.VISIBLE);
 
         SwitchCompat switchDebug = findViewById(R.id.switchDebugPro);
         switchDebug.setChecked(proManager.isPro());
@@ -316,37 +262,6 @@ public class ProUpgradeActivity extends BaseActivity implements BillingManager.P
             default:
                 break;
         }
-    }
-
-    private void applyRoundedBackground(@NonNull View target, float radiusDp, int fillColor, int strokeColor) {
-        float density = getResources().getDisplayMetrics().density;
-        GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(radiusDp * density);
-        bg.setColor(fillColor);
-        bg.setStroke(Math.max(1, Math.round(density)), strokeColor);
-        target.setBackground(bg);
-    }
-
-    private void applyBadgeBackground(@NonNull TextView badge, int fillColor, int strokeColor, int textColor) {
-        float density = getResources().getDisplayMetrics().density;
-        GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(999f * density);
-        bg.setColor(fillColor);
-        bg.setStroke(Math.max(1, Math.round(density)), strokeColor);
-        badge.setBackground(bg);
-        badge.setTextColor(textColor);
-    }
-
-    private static boolean detectLightTheme(@NonNull Context context) {
-        TypedValue tv = new TypedValue();
-        if (context.getTheme().resolveAttribute(android.R.attr.colorBackground, tv, true)) {
-            int color = tv.data;
-            double luminance = (0.299 * Color.red(color)
-                    + 0.587 * Color.green(color)
-                    + 0.114 * Color.blue(color)) / 255.0;
-            return luminance > 0.5;
-        }
-        return false;
     }
 
     private int resolveThemeColor(int attr) {
