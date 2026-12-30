@@ -1,0 +1,142 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="20dp">
+
+    <TextView
+        android:id="@+id/portPickerTitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="4dp"
+        android:textColor="?attr/colorOnBackground"
+        android:textSize="17sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/portPickerSubtitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="12dp"
+        android:alpha="0.7"
+        android:textColor="?attr/colorOnSurface"
+        android:textSize="12sp" />
+
+    <EditText
+        android:id="@+id/portPickerInput"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:layout_marginBottom="10dp"
+        android:fontFamily="monospace"
+        android:imeOptions="actionDone"
+        android:importantForAutofill="no"
+        android:inputType="textVisiblePassword|textNoSuggestions"
+        android:maxLines="2"
+        android:paddingHorizontal="12dp"
+        android:textColor="?attr/colorOnBackground"
+        android:textColorHint="?attr/colorOnSurface"
+        android:textSize="13sp" />
+
+    <LinearLayout
+        android:id="@+id/portPickerDetectedSection"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="6dp"
+            android:alpha="0.72"
+            android:text="@string/filter_port_picker_detected_label"
+            android:textColor="?attr/colorOnSurface"
+            android:textSize="11.5sp"
+            android:textStyle="bold" />
+
+        <EditText
+            android:id="@+id/portPickerSearchInput"
+            android:layout_width="match_parent"
+            android:layout_height="38dp"
+            android:layout_marginBottom="8dp"
+            android:hint="@string/filter_port_picker_search_hint"
+            android:imeOptions="actionDone"
+            android:importantForAutofill="no"
+            android:inputType="textNoSuggestions"
+            android:maxLines="1"
+            android:paddingHorizontal="10dp"
+            android:singleLine="true"
+            android:textColor="?attr/colorOnBackground"
+            android:textColorHint="?attr/colorOnSurface"
+            android:textSize="12.5sp"
+            android:visibility="gone" />
+
+        <ScrollView
+            android:id="@+id/portPickerScroll"
+            android:layout_width="match_parent"
+            android:layout_height="200dp"
+            android:fadeScrollbars="false"
+            android:overScrollMode="ifContentScrolls">
+
+            <com.google.android.material.chip.ChipGroup
+                android:id="@+id/portPickerChipGroup"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:chipSpacingHorizontal="6dp"
+                app:chipSpacingVertical="6dp" />
+        </ScrollView>
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:baselineAligned="false"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/portPickerClearButton"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:alpha="0.75"
+            android:minWidth="0dp"
+            android:paddingHorizontal="10dp"
+            android:text="@string/filter_clear"
+            android:textColor="?attr/colorOnSurface"
+            android:textSize="12.5sp" />
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/portPickerCancelButton"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:layout_marginEnd="8dp"
+            android:minWidth="0dp"
+            android:paddingHorizontal="14dp"
+            android:text="@string/adv_settings_method_config_btn_negative"
+            android:textColor="?attr/colorOnSurface"
+            android:textSize="12.5sp"
+            app:cornerRadius="12dp"
+            app:strokeColor="?attr/colorBackground10" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/portPickerApplyButton"
+            style="@style/Widget.Material3.Button"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:minWidth="0dp"
+            android:paddingHorizontal="16dp"
+            android:text="@string/filter_sheet_apply"
+            android:textSize="12.5sp"
+            app:cornerRadius="12dp" />
+    </LinearLayout>
+</LinearLayout>

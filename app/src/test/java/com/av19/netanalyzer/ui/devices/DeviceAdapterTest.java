@@ -259,6 +259,38 @@ public class DeviceAdapterTest {
     }
 
     @Test
+    public void updateFilteredDevices_showsMatchedPortsCollapsedAndPreservesSortOrder() {
+        DeviceInfo twoPorts = new DeviceInfo("192.168.0.5", null, "Router", Arrays.asList(22, 80));
+        DeviceInfo threePorts = new DeviceInfo("192.168.0.50", null, "NAS", Arrays.asList(22, 80, 443));
+
+        DeviceFilterState state = new DeviceFilterState();
+        state.setQuery("port:22");
+        state.setSortOrder(DeviceFilterState.SortOrder.OPEN_PORTS_DESC);
+
+        DeviceFilter.FilterResult result = DeviceFilter.filter(activity, Arrays.asList(twoPorts, threePorts), state);
+        adapter.updateFilteredDevices(result);
+        layoutRecyclerView();
+
+        // First item must be 192.168.0.50 (3 ports > 2 ports)
+        DeviceAdapter.DeviceViewHolder firstHolder =
+                (DeviceAdapter.DeviceViewHolder) recyclerView.findViewHolderForAdapterPosition(0);
+        assertNotNull(firstHolder);
+        TextView subtitle = firstHolder.itemView.findViewById(R.id.subtitleTextView);
+        assertEquals("192.168.0.50", subtitle.getText().toString());
+
+        ViewGroup matchedPorts = firstHolder.itemView.findViewById(R.id.matched_ports_container);
+        assertEquals(View.VISIBLE, matchedPorts.getVisibility());
+        assertEquals(1, matchedPorts.getChildCount());
+        assertTrue(((TextView) matchedPorts.getChildAt(0)).getText().toString().contains("22"));
+
+        // Expanding hides the collapsed matched_ports_container
+        firstHolder.itemView.findViewById(R.id.buttonPanel).performClick();
+        drainAnimations();
+        layoutRecyclerView();
+        assertEquals(View.GONE, matchedPorts.getVisibility());
+    }
+
+    @Test
     public void getPortDescriptions_readsTop1000AssetComments() {
         List<String> httpDesc = NetUtils.getPortDescriptions(activity, "top1000.txt", 80);
         assertEquals(Collections.singletonList("World Wide Web HTTP"), httpDesc);

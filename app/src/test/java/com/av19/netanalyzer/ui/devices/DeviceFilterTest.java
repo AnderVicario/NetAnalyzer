@@ -112,4 +112,72 @@ public class DeviceFilterTest {
         assertFalse(available.contains(DeviceFilter.QuickFilter.COMPUTERS));
         assertFalse(available.contains(DeviceFilter.QuickFilter.MOBILE));
     }
+
+    @Test
+    public void explicitPortExpressions_supportListsRangesNegationsAndMatchedPorts() {
+        // Range + OR list
+        List<DeviceInfo> webOrHigh = DeviceFilter.filter(ctx, all, "port:631,8000-8010", DeviceFilter.QuickFilter.ALL);
+        assertEquals(Arrays.asList(tv, printer), webOrHigh);
+
+        // Negation: port 80 open WITHOUT 443
+        List<DeviceInfo> httpWithoutHttps = DeviceFilter.filter(ctx, all, "port:80 -port:443", DeviceFilter.QuickFilter.ALL);
+        assertEquals(Collections.singletonList(printer), httpWithoutHttps);
+
+        // AND mode via '+'
+        List<DeviceInfo> sshAndSmb = DeviceFilter.filter(ctx, all, "port:22+445", DeviceFilter.QuickFilter.ALL);
+        assertEquals(Collections.singletonList(nas), sshAndSmb);
+
+        // FilterResult exposes matched ports per device
+        DeviceFilterState state = new DeviceFilterState();
+        state.setQuery("port:22,80");
+        DeviceFilter.FilterResult result = DeviceFilter.filter(ctx, all, state);
+        assertTrue(result.portFilterActive);
+        assertEquals(Collections.singleton(22), result.matchedPortsByDevice.get(nas));
+        assertEquals(Collections.singleton(80), result.matchedPortsByDevice.get(router));
+        assertEquals(Collections.singleton(80), result.matchedPortsByDevice.get(printer));
+    }
+
+    @Test
+    public void auditOperators_filterByCidrProtocolIdentityAndSorting() {
+        DeviceInfo snmpSwitch = new DeviceInfo("10.0.0.5", "02:11:22:33:44:55", null, Arrays.asList(23, 161));
+        snmpSwitch.addDetail("SNMP_VERSION", "v2c");
+        snmpSwitch.addDetail("SNMP_COMMUNITY", "public");
+        snmpSwitch.addDetail("mac_type", "Private / Randomized (LAA)");
+
+        List<DeviceInfo> extended = Arrays.asList(router, nas, tv, printer, bareDevice, snmpSwitch);
+
+        // CIDR matching
+        assertEquals(Collections.singletonList(snmpSwitch),
+                DeviceFilter.filter(ctx, extended, "ip:10.0.0.0/24", DeviceFilter.QuickFilter.ALL));
+
+        // SNMP community & protocol
+        assertEquals(Collections.singletonList(snmpSwitch),
+                DeviceFilter.filter(ctx, extended, "proto:snmp snmp:public", DeviceFilter.QuickFilter.ALL));
+
+        // Private LAA MAC operator (00:.. is UAA, 02:.. is LAA)
+        DeviceInfo uaaDevice = new DeviceInfo("10.0.0.4", "00:11:22:33:44:55", "Dell", Collections.singletonList(443));
+        assertEquals(Collections.singletonList(snmpSwitch),
+                DeviceFilter.filter(ctx, Arrays.asList(uaaDevice, bareDevice, snmpSwitch), "mac:laa", DeviceFilter.QuickFilter.ALL));
+
+        // Auditor quick filters (sorted by IP ascending)
+        assertEquals(Arrays.asList(snmpSwitch, nas),
+                DeviceFilter.filter(ctx, extended, "", DeviceFilter.QuickFilter.REMOTE_ACCESS));
+        assertEquals(Arrays.asList(snmpSwitch, bareDevice),
+                DeviceFilter.filter(ctx, extended, "", DeviceFilter.QuickFilter.UNIDENTIFIED));
+
+        // Sort by most open ports descending
+        DeviceFilterState sortState = new DeviceFilterState();
+        sortState.setSortOrder(DeviceFilterState.SortOrder.OPEN_PORTS_DESC);
+        List<DeviceInfo> sorted = DeviceFilter.filter(ctx, all, sortState).devices;
+        // router and nas both have 3 ports (sorted by IP tie-breaker), then printer (2), tv (1), bareDevice (0)
+        assertEquals(Arrays.asList(router, nas, printer, tv, bareDevice), sorted);
+    }
+
+    @Test
+    public void portFrequencies_countsAcrossDevicesSortedByFrequency() {
+        List<DeviceFilter.PortFrequency> freqs = DeviceFilter.computePortFrequencies(ctx, all);
+        // Port 80 appears on router and printer (2 devices)
+        assertEquals(80, freqs.get(0).port);
+        assertEquals(2, freqs.get(0).count);
+    }
 }

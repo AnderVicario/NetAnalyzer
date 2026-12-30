@@ -81,6 +81,17 @@
 
     </LinearLayout>
 
+    <com.google.android.material.chip.ChipGroup
+        android:id="@+id/matched_ports_container"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingStart="20dp"
+        android:paddingEnd="20dp"
+        android:paddingBottom="12dp"
+        android:visibility="gone"
+        app:chipSpacingHorizontal="6dp"
+        app:chipSpacingVertical="6dp" />
+
     <LinearLayout
         android:id="@+id/details_panel"
         android:layout_width="match_parent"
@@ -124,9 +135,10 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="6dp"
+                android:alpha="0.65"
                 android:letterSpacing="0.06"
                 android:text="@string/section_services_clean"
-                android:textColor="?attr/colorPrimary"
+                android:textColor="?attr/colorOnSurface"
                 android:textSize="11sp"
                 android:textStyle="bold" />
 
@@ -150,9 +162,10 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="6dp"
+                android:alpha="0.65"
                 android:letterSpacing="0.06"
                 android:text="@string/section_ports_clean"
-                android:textColor="?attr/colorPrimary"
+                android:textColor="?attr/colorOnSurface"
                 android:textSize="11sp"
                 android:textStyle="bold" />
 

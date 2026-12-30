@@ -28,6 +28,7 @@ import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.graphics.ColorUtils;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.av19.netanalyzer.R;
@@ -35,7 +36,11 @@ import com.av19.netanalyzer.data.DeviceInfo;
 import com.google.android.material.chip.ChipGroup;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 public class DeviceAdapter extends RecyclerView.Adapter<DeviceAdapter.DeviceViewHolder> {
 
@@ -50,6 +55,7 @@ public class DeviceAdapter extends RecyclerView.Adapter<DeviceAdapter.DeviceView
     private static final String PAYLOAD_COLLAPSE = "collapse";
 
     private List<DeviceInfo> devices;
+    private Map<DeviceInfo, Set<Integer>> matchedPortsByDevice = Collections.emptyMap();
     private boolean[] expandedStates;
     private boolean[] technicalExpandedStates;
     private int expandedPosition = -1;
@@ -82,10 +88,21 @@ public class DeviceAdapter extends RecyclerView.Adapter<DeviceAdapter.DeviceView
     public void updateDevices(List<DeviceInfo> newDevices) {
         List<DeviceInfo> sorted = newDevices != null ? new ArrayList<>(newDevices) : new ArrayList<>();
         sorted.sort((d1, d2) -> compareIps(d1.getIp(), d2.getIp()));
+        applyUpdatedList(sorted, Collections.emptyMap());
+    }
 
-        this.devices = sorted;
-        this.expandedStates = new boolean[sorted.size()];
-        this.technicalExpandedStates = new boolean[sorted.size()];
+    public void updateFilteredDevices(@NonNull DeviceFilter.FilterResult result) {
+        applyUpdatedList(new ArrayList<>(result.devices), result.matchedPortsByDevice);
+    }
+
+    private void applyUpdatedList(
+            @NonNull List<DeviceInfo> orderedDevices,
+            @NonNull Map<DeviceInfo, Set<Integer>> matchedPorts
+    ) {
+        this.devices = orderedDevices;
+        this.matchedPortsByDevice = matchedPorts != null ? new HashMap<>(matchedPorts) : Collections.emptyMap();
+        this.expandedStates = new boolean[orderedDevices.size()];
+        this.technicalExpandedStates = new boolean[orderedDevices.size()];
         expandedPosition = -1;
         lastExpandedExpectedHeight = 0;
         notifyDataSetChanged();
@@ -129,8 +146,9 @@ public class DeviceAdapter extends RecyclerView.Adapter<DeviceAdapter.DeviceView
         DeviceInfo device = devices.get(position);
         boolean expanded = expandedStates[position];
         boolean technicalExpanded = technicalExpandedStates[position];
+        Set<Integer> matchedPorts = matchedPortsByDevice.getOrDefault(device, Collections.emptySet());
         DeviceUiModel model = DeviceUiMapper.map(holder.itemView.getContext(), device);
-        holder.bind(model, expanded, technicalExpanded, isNowOpen -> {
+        holder.bind(model, matchedPorts, expanded, technicalExpanded, isNowOpen -> {
             int pos = holder.getAdapterPosition();
             if (pos != RecyclerView.NO_POSITION && pos < technicalExpandedStates.length) {
                 technicalExpandedStates[pos] = isNowOpen;
@@ -182,6 +200,7 @@ public class DeviceAdapter extends RecyclerView.Adapter<DeviceAdapter.DeviceView
         private final ImageView iconImageView;
         private final ImageView accessoryImageView;
         private final LinearLayout detailsPanel;
+        private final ChipGroup matchedPortsContainer;
         private final ChipGroup expandedBadgesContainer;
         private final LinearLayout detailsSectionsContainer;
         private final LinearLayout servicesSection;
@@ -203,6 +222,7 @@ public class DeviceAdapter extends RecyclerView.Adapter<DeviceAdapter.DeviceView
         private final int pillMinHeightPx;
         private ValueAnimator currentAnimator;
         private ViewTreeObserver.OnPreDrawListener pendingPreDrawListener;
+        private boolean hasMatchedPorts = false;
 
         public DeviceViewHolder(@NonNull View itemView) {
             super(itemView);
@@ -214,6 +234,7 @@ public class DeviceAdapter extends RecyclerView.Adapter<DeviceAdapter.DeviceView
             iconImageView = itemView.findViewById(R.id.iconImageView);
             accessoryImageView = itemView.findViewById(R.id.accessoryImageView);
             detailsPanel = itemView.findViewById(R.id.details_panel);
+            matchedPortsContainer = itemView.findViewById(R.id.matched_ports_container);
             expandedBadgesContainer = itemView.findViewById(R.id.expanded_badges_container);
             detailsSectionsContainer = itemView.findViewById(R.id.details_sections_container);
             servicesSection = itemView.findViewById(R.id.services_section);
@@ -238,6 +259,7 @@ public class DeviceAdapter extends RecyclerView.Adapter<DeviceAdapter.DeviceView
 
         private void bind(
                 DeviceUiModel model,
+                @NonNull Set<Integer> matchedPorts,
                 boolean expanded,
                 boolean technicalExpanded,
                 TechnicalToggleCallback technicalToggleCallback,
@@ -252,6 +274,26 @@ public class DeviceAdapter extends RecyclerView.Adapter<DeviceAdapter.DeviceView
 
             // Pill translúcida minimalista solo para roles especiales
             applyHeaderBadge(ctx, model.headerBadge);
+
+            // Matched port pills shown on collapsed card when a port filter is active
+            matchedPortsContainer.removeAllViews();
+            hasMatchedPorts = false;
+            if (!matchedPorts.isEmpty()) {
+                for (DeviceUiModel.PortChip chip : model.ports) {
+                    if (matchedPorts.contains(chip.port)) {
+                        TextView pill = createPortPill(ctx, chip.formatDisplay());
+                        pill.setOnClickListener(v -> {
+                            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                            if (portClickListener != null) {
+                                portClickListener.onPortClicked(model, chip);
+                            }
+                        });
+                        matchedPortsContainer.addView(pill);
+                        hasMatchedPorts = true;
+                    }
+                }
+            }
+            matchedPortsContainer.setVisibility((hasMatchedPorts && !expanded) ? View.VISIBLE : View.GONE);
 
             // Chips dentro de la tarjeta expandida (todos los roles + device_type)
             expandedBadgesContainer.removeAllViews();
@@ -380,19 +422,23 @@ public class DeviceAdapter extends RecyclerView.Adapter<DeviceAdapter.DeviceView
 
             if (role == DeviceUiModel.RoleType.CURRENT) {
                 label = ctx.getString(R.string.role_badge_current);
-                fillColor = isLightTheme ? 0x2000897B : 0x2403DAC5;
-                strokeColor = isLightTheme ? 0x9900897B : 0xAA03DAC5;
-                textColor = isLightTheme ? 0xFF00796B : 0xFF03DAC5;
+                int secondary = isLightTheme
+                        ? 0xFF00796B
+                        : resolveThemeColor(ctx, com.google.android.material.R.attr.colorSecondary);
+                fillColor = ColorUtils.setAlphaComponent(secondary, 28);
+                strokeColor = ColorUtils.setAlphaComponent(secondary, 110);
+                textColor = secondary;
             } else if (role == DeviceUiModel.RoleType.GATEWAY) {
                 label = ctx.getString(R.string.role_badge_gateway);
-                fillColor = isLightTheme ? 0x1F6200EE : 0x2A8E2DE2;
-                strokeColor = isLightTheme ? 0xAA6200EE : 0xCCBB86FC;
-                textColor = isLightTheme ? 0xFF6200EE : 0xFFE8DAFF;
+                int primary = resolveThemeColor(ctx, androidx.appcompat.R.attr.colorPrimary);
+                fillColor = ColorUtils.setAlphaComponent(primary, 30);
+                strokeColor = ColorUtils.setAlphaComponent(primary, 120);
+                textColor = primary;
             } else {
                 label = ctx.getString(R.string.role_badge_dns);
-                fillColor = isLightTheme ? 0x1F0097C7 : 0x2600BBFF;
-                strokeColor = isLightTheme ? 0xAA0097C7 : 0xBB00BBFF;
-                textColor = isLightTheme ? 0xFF006F96 : 0xFFB8EEFF;
+                fillColor = resolveThemeColor(ctx, com.google.android.material.R.attr.colorSurface);
+                strokeColor = resolveThemeColor(ctx, R.attr.colorBackground10);
+                textColor = resolveThemeColor(ctx, com.google.android.material.R.attr.colorOnSurface);
             }
 
             bg.setColor(fillColor);
@@ -409,8 +455,8 @@ public class DeviceAdapter extends RecyclerView.Adapter<DeviceAdapter.DeviceView
         private TextView createPortPill(Context ctx, String text) {
             GradientDrawable bg = new GradientDrawable();
             bg.setCornerRadius(pillCornerRadiusPx);
-            bg.setColor(isLightTheme ? 0x1800897B : 0x2003DAC5);
-            bg.setStroke(pillStrokePx, isLightTheme ? 0x6600897B : 0x7703DAC5);
+            bg.setColor(isLightTheme ? 0x1400897B : 0x1C03DAC5);
+            bg.setStroke(pillStrokePx, isLightTheme ? 0x5500897B : 0x5503DAC5);
 
             GradientDrawable mask = new GradientDrawable();
             mask.setCornerRadius(pillCornerRadiusPx);
@@ -491,7 +537,8 @@ public class DeviceAdapter extends RecyclerView.Adapter<DeviceAdapter.DeviceView
             header.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
             header.setTypeface(null, Typeface.BOLD);
             header.setLetterSpacing(0.06f);
-            header.setTextColor(resolveThemeColor(ctx, androidx.appcompat.R.attr.colorPrimary));
+            header.setTextColor(resolveThemeColor(ctx, com.google.android.material.R.attr.colorOnSurface));
+            header.setAlpha(0.65f);
             LinearLayout.LayoutParams headerLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
@@ -561,8 +608,9 @@ public class DeviceAdapter extends RecyclerView.Adapter<DeviceAdapter.DeviceView
             bg.setCornerRadius(36 * density);
             int strokePx = Math.max(1, Math.round(density));
             if (expanded) {
+                int primary = resolveThemeColor(ctx, androidx.appcompat.R.attr.colorPrimary);
                 bg.setColor(resolveThemeColor(ctx, com.google.android.material.R.attr.colorSurface));
-                bg.setStroke(strokePx, isLightTheme ? 0x886200EE : 0x8800BBFF);
+                bg.setStroke(strokePx, ColorUtils.setAlphaComponent(primary, 120));
             } else {
                 bg.setColor(resolveThemeColor(ctx, android.R.attr.colorBackground));
                 bg.setStroke(strokePx, resolveThemeColor(ctx, R.attr.colorBackground10));
@@ -588,6 +636,7 @@ public class DeviceAdapter extends RecyclerView.Adapter<DeviceAdapter.DeviceView
         private int expand() {
             cancelCurrentAnimator();
             applyCardBackground(itemView.getContext(), true);
+            matchedPortsContainer.setVisibility(View.GONE);
             accessoryImageView.animate().rotation(90f).setDuration(240L).start();
 
             detailsPanel.setVisibility(View.VISIBLE);
@@ -675,6 +724,7 @@ public class DeviceAdapter extends RecyclerView.Adapter<DeviceAdapter.DeviceView
         private void collapse() {
             cancelCurrentAnimator();
             applyCardBackground(itemView.getContext(), false);
+            matchedPortsContainer.setVisibility(hasMatchedPorts ? View.VISIBLE : View.GONE);
             accessoryImageView.animate().rotation(0f).setDuration(220L).start();
 
             final int initialHeight = detailsPanel.getMeasuredHeight();

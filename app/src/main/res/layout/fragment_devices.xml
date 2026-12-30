@@ -155,7 +155,64 @@
                 android:visibility="gone"
                 app:srcCompat="@drawable/ic_close"
                 app:tint="?attr/colorOnSurface" />
+
+            <View
+                android:layout_width="1dp"
+                android:layout_height="22dp"
+                android:layout_marginStart="4dp"
+                android:layout_marginEnd="4dp"
+                android:alpha="0.16"
+                android:background="?attr/colorOnSurface" />
+
+            <FrameLayout
+                android:id="@+id/filterSheetButton"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:clickable="true"
+                android:contentDescription="@string/filter_sheet_title"
+                android:focusable="true">
+
+                <ImageView
+                    android:id="@+id/filterSheetIcon"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:layout_gravity="center"
+                    app:srcCompat="@drawable/ic_filter"
+                    app:tint="?attr/colorOnSurface" />
+
+                <TextView
+                    android:id="@+id/filterActiveBadge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="15dp"
+                    android:layout_gravity="top|end"
+                    android:layout_marginTop="2dp"
+                    android:layout_marginEnd="2dp"
+                    android:gravity="center"
+                    android:includeFontPadding="false"
+                    android:minWidth="15dp"
+                    android:paddingHorizontal="4dp"
+                    android:textSize="9.5sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+            </FrameLayout>
         </LinearLayout>
+
+        <HorizontalScrollView
+            android:id="@+id/activeTokensScroll"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:overScrollMode="never"
+            android:scrollbars="none"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:id="@+id/activeTokensContainer"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal" />
+        </HorizontalScrollView>
 
         <HorizontalScrollView
             android:id="@+id/filterChipsScroll"
@@ -192,6 +249,22 @@
                 android:alpha="0.68"
                 android:textColor="?attr/colorOnSurface"
                 android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/filterCopyIpsAction"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="8dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:clickable="true"
+                android:focusable="true"
+                android:paddingHorizontal="6dp"
+                android:paddingVertical="2dp"
+                android:text="@string/filter_copy_ips"
+                android:textColor="?attr/colorOnSurface"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
 
             <TextView
                 android:id="@+id/filterClearAction"
@@ -234,17 +307,16 @@
             android:textColor="?attr/colorOnSurface"
             android:textSize="14sp" />
 
-        <TextView
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/emptyFilterClearButton"
+            style="@style/Widget.Material3.Button.OutlinedButton"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:clickable="true"
-            android:focusable="true"
-            android:paddingHorizontal="18dp"
-            android:paddingVertical="9dp"
+            android:layout_height="44dp"
             android:text="@string/empty_filtered_clear"
+            android:textColor="?attr/colorOnSurface"
             android:textSize="13sp"
-            android:textStyle="bold" />
+            app:cornerRadius="12dp"
+            app:strokeColor="?attr/colorBackground10" />
     </LinearLayout>
 
     <TextView
