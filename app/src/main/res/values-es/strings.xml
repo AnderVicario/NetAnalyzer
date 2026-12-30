@@ -346,7 +346,7 @@
     <string name="pro_feature_export_title">Exportar, importar y copiar JSON</string>
     <string name="pro_feature_export_desc">Guarda, comparte y restaura el historial, perfiles avanzados y copias JSON en el portapapeles.</string>
     <string name="pro_feature_history_title">Historial completo de escaneos</string>
-    <string name="pro_feature_history_desc">Conserva hasta 20 escaneos anteriores en local en lugar de solo el último.</string>
+    <string name="pro_feature_history_desc">Conserva, explora y recarga hasta 20 escaneos anteriores en local en lugar de solo el último.</string>
     <string name="pro_feature_amoled_title">Tema negro puro AMOLED</string>
     <string name="pro_feature_amoled_desc">Interfaz en negro real optimizada para pantallas OLED y entornos con poca luz.</string>
 
@@ -371,4 +371,34 @@
     <string name="port_details_probe_locked_ssh">Desbloquea la detección de métodos de autenticación SSH y la clave de host con NetAnalyzer Pro.</string>
     <string name="port_details_probe_locked_telnet">Desbloquea el sondeo interactivo de banners Telnet y envío de comandos con NetAnalyzer Pro.</string>
     <string name="port_details_unlock_pro">Desbloquear con Pro</string>
+
+    <!-- Historial de escaneos -->
+    <string name="history_more_label">HISTORIAL</string>
+    <string name="history_more_label_count">HISTORIAL (%1$d/%2$d)</string>
+    <string name="scan_history_title">Historial de escaneos</string>
+    <string name="scan_history_count_subtitle">%1$d / %2$d guardados</string>
+    <string name="history_live_scan_title">ESCANEO EN CURSO</string>
+    <string name="history_badge_loaded">CARGADO</string>
+    <string name="history_badge_live">EN CURSO</string>
+    <string name="history_ports_level_format">Top %1$s puertos</string>
+    <string name="history_loaded_snackbar">Escaneo del %1$s cargado en Dispositivos</string>
+    <string name="history_live_loaded_snackbar">Mostrando escaneo en curso en Dispositivos</string>
+    <string name="history_record_copied">JSON del escaneo copiado al portapapeles</string>
+    <string name="history_copy_json_desc">Copiar JSON</string>
+    <string name="history_delete_desc">Eliminar escaneo</string>
+    <string name="history_clear_all_desc">Vaciar historial</string>
+    <string name="history_delete_dialog_title">¿Eliminar escaneo?</string>
+    <string name="history_delete_dialog_message">Se eliminará permanentemente el escaneo del %1$s del historial local.</string>
+    <string name="history_clear_all_dialog_title">¿Vaciar historial de escaneos?</string>
+    <string name="history_clear_all_dialog_message">Se eliminarán permanentemente los %1$d escaneos guardados.</string>
+    <string name="history_delete_confirm">Eliminar</string>
+    <string name="history_clear_all_confirm">Vaciar todo</string>
+    <string name="history_record_deleted">Escaneo eliminado del historial</string>
+    <string name="history_cleared_snackbar">Historial de escaneos vaciado</string>
+    <string name="history_empty_state">Todavía no hay escaneos guardados.\nInicia un escaneo desde Inicio para crear tu historial.</string>
+    <string name="devices_history_banner_title">Historial · %1$s</string>
+    <string name="devices_history_banner_view_live">Ver en curso</string>
+    <string name="devices_history_banner_view_latest">Ver actual</string>
+    <string name="devices_history_banner_close">Cerrar escaneo del historial</string>
+    <string name="devices_history_empty">Este escaneo del historial no registró dispositivos.</string>
 </resources>

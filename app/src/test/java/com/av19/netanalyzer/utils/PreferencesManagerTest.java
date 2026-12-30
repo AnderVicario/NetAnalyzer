@@ -3,6 +3,7 @@ package com.av19.netanalyzer.utils;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import android.content.Context;
@@ -190,6 +191,77 @@ public class PreferencesManagerTest {
         assertNotNull(record.getDevices());
         assertEquals(1, record.getDevices().size());
         assertEquals("192.168.1.1", record.getDevices().get(0).getIp());
+    }
+
+    @Test
+    public void addScanRecord_enrichedMetadata_roundTrip() {
+        List<DeviceInfo> devices = new ArrayList<>();
+        DeviceInfo device = new DeviceInfo();
+        device.setIp("192.168.1.10");
+        devices.add(device);
+
+        ScanRecord enriched = new ScanRecord(
+                9000L,
+                42L,
+                1,
+                devices,
+                "HomeWiFi",
+                "192.168.1.0/24",
+                "WiFi",
+                "500"
+        );
+        preferencesManager.addScanRecord(enriched, 20);
+
+        List<ScanRecord> history = preferencesManager.getScanHistory();
+        assertEquals(1, history.size());
+        ScanRecord loaded = history.get(0);
+        assertEquals(9000L, loaded.getTimestamp());
+        assertEquals(42L, loaded.getDurationSec());
+        assertEquals(1, loaded.getDeviceCount());
+        assertEquals("HomeWiFi", loaded.getNetworkName());
+        assertEquals("192.168.1.0/24", loaded.getNetworkCidr());
+        assertEquals("WiFi", loaded.getConnectionType());
+        assertEquals("500", loaded.getScanLevel());
+    }
+
+    @Test
+    public void importScanHistory_legacyJsonWithoutMetadata_loadsWithNulls() {
+        String legacyJson = "{\"version\":1,\"scan_history\":[{\"timestamp\":7777,\"durationSec\":12,\"deviceCount\":1,\"devices\":[{\"ip\":\"10.0.0.1\"}]}]}";
+        assertTrue(preferencesManager.importScanHistory(legacyJson));
+
+        List<ScanRecord> history = preferencesManager.getScanHistory();
+        assertEquals(1, history.size());
+        ScanRecord record = history.get(0);
+        assertEquals(7777L, record.getTimestamp());
+        assertNull(record.getNetworkName());
+        assertNull(record.getNetworkCidr());
+        assertNull(record.getConnectionType());
+        assertNull(record.getScanLevel());
+    }
+
+    @Test
+    public void deleteScanRecord_removesOnlyMatchingTimestamp() {
+        preferencesManager.addScanRecord(1000L, 10L, 1, new ArrayList<>());
+        preferencesManager.addScanRecord(2000L, 20L, 2, new ArrayList<>());
+        preferencesManager.addScanRecord(3000L, 30L, 3, new ArrayList<>());
+
+        assertFalse(preferencesManager.deleteScanRecord(9999L));
+        assertEquals(3, preferencesManager.getScanHistory().size());
+
+        assertTrue(preferencesManager.deleteScanRecord(2000L));
+        List<ScanRecord> remaining = preferencesManager.getScanHistory();
+        assertEquals(2, remaining.size());
+        assertEquals(3000L, remaining.get(0).getTimestamp());
+        assertEquals(1000L, remaining.get(1).getTimestamp());
+    }
+
+    @Test
+    public void clearScanHistory_emptiesAllRecords() {
+        preferencesManager.addScanRecord(1000L, 10L, 1, new ArrayList<>());
+        preferencesManager.addScanRecord(2000L, 20L, 2, new ArrayList<>());
+
+        preferencesManager.clearScanHistory();
+        assertTrue(preferencesManager.getScanHistory().isEmpty());
     }
 
     // ==================== Exportar / Importar ajustes avanzados ====================

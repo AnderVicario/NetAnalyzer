@@ -50,6 +50,10 @@
         <activity android:name=".ui.home.NetworkDetailsActivity" />
 
         <activity
+            android:name=".ui.home.ScanHistoryActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".ui.settings.AboutActivity"
             android:exported="false" />
 

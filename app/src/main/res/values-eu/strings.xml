@@ -18,6 +18,7 @@
     <string name="adv_settings_arp_warning">ARPk agian ez du funtzionatuko Android 10+ gabe root gabe</string>
     <string name="adv_settings_export_title">Ezarpen aurreratuak esportatu</string>
     <string name="adv_settings_import_title">Ezarpen aurreratuak inportatu</string>
+    <string name="import_scan_history_title">Inportatu eskaneatze historiala</string>
     <string name="adv_settings_import_btn_positive">Inportatu</string>
     <string name="adv_settings_import_btn_negative">Utzi</string>
     <string name="adv_settings_import_hint">Itsatsi JSON hemen...</string>
@@ -345,7 +346,7 @@
     <string name="pro_feature_export_title">Esportatu, inportatu eta JSON kopiatu</string>
     <string name="pro_feature_export_desc">Gorde, partekatu eta berreskuratu historiala, profil aurreratuak eta JSON kopiak arbelean.</string>
     <string name="pro_feature_history_title">Eskaneatze historial osoa</string>
-    <string name="pro_feature_history_desc">Gorde gehienez 20 aurreko eskaneatze lokalki, azkena bakarrik beharrean.</string>
+    <string name="pro_feature_history_desc">Gorde, arakatu eta berriro kargatu gehienez 20 aurreko eskaneatze lokalki, azkena bakarrik beharrean.</string>
     <string name="pro_feature_amoled_title">AMOLED beltz puruko itxura</string>
     <string name="pro_feature_amoled_desc">OLED pantailetarako eta argi gutxiko inguruneetarako optimizatutako interfaze beltza.</string>
 
@@ -370,4 +371,34 @@
     <string name="port_details_probe_locked_ssh">Desblokeatu SSH autentifikazio metodoen eta host gakoaren ikuskapena NetAnalyzer Pro-rekin.</string>
     <string name="port_details_probe_locked_telnet">Desblokeatu Telnet bannerren proba interaktiboa eta komando bidalketa NetAnalyzer Pro-rekin.</string>
     <string name="port_details_unlock_pro">Desblokeatu Pro-rekin</string>
+
+    <!-- Eskaneatze historiala -->
+    <string name="history_more_label">HISTORIALA</string>
+    <string name="history_more_label_count">HISTORIALA (%1$d/%2$d)</string>
+    <string name="scan_history_title">Eskaneatze historiala</string>
+    <string name="scan_history_count_subtitle">%1$d / %2$d gordeta</string>
+    <string name="history_live_scan_title">ESKANEOA MARTXAN</string>
+    <string name="history_badge_loaded">KARGATUTA</string>
+    <string name="history_badge_live">MARTXAN</string>
+    <string name="history_ports_level_format">Top %1$s portu</string>
+    <string name="history_loaded_snackbar">%1$s eskaneoa Gailuak atalean kargatuta</string>
+    <string name="history_live_loaded_snackbar">Martxan dagoen eskaneoa Gailuak atalean erakusten</string>
+    <string name="history_record_copied">Eskaneoaren JSON arbelean kopiatuta</string>
+    <string name="history_copy_json_desc">Kopiatu JSON</string>
+    <string name="history_delete_desc">Ezabatu eskaneoa</string>
+    <string name="history_clear_all_desc">Garbitu historiala</string>
+    <string name="history_delete_dialog_title">Eskaneoa ezabatu?</string>
+    <string name="history_delete_dialog_message">%1$s datako eskaneoa betiko ezabatuko da tokiko historialetik.</string>
+    <string name="history_clear_all_dialog_title">Eskaneatze historiala garbitu?</string>
+    <string name="history_clear_all_dialog_message">Gordetako %1$d eskaneoak betiko ezabatuko dira.</string>
+    <string name="history_delete_confirm">Ezabatu</string>
+    <string name="history_clear_all_confirm">Garbitu guztia</string>
+    <string name="history_record_deleted">Eskaneoa historialetik ezabatuta</string>
+    <string name="history_cleared_snackbar">Eskaneatze historiala garbituta</string>
+    <string name="history_empty_state">Oraindik ez dago gordetako eskaneorik.\nHasi eskaneo bat Hasieratik zure historiala sortzeko.</string>
+    <string name="devices_history_banner_title">Historiala · %1$s</string>
+    <string name="devices_history_banner_view_live">Ikusi martxan</string>
+    <string name="devices_history_banner_view_latest">Ikusi unekoa</string>
+    <string name="devices_history_banner_close">Itxi historialeko eskaneoa</string>
+    <string name="devices_history_empty">Historialeko eskaneo honek ez zuen gailurik erregistratu.</string>
 </resources>

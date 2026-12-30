@@ -93,13 +93,37 @@ public class PreferencesManager {
     }
 
     public void addScanRecord(long timestamp, long durationSec, int deviceCount, List<DeviceInfo> devices, int maxEntries) {
+        addScanRecord(new ScanRecord(timestamp, durationSec, deviceCount, devices), maxEntries);
+    }
+
+    public void addScanRecord(ScanRecord record, int maxEntries) {
         int limit = Math.max(1, maxEntries);
         List<ScanRecord> history = getScanHistory();
-        history.add(0, new ScanRecord(timestamp, durationSec, deviceCount, devices));
+        history.add(0, record);
         if (history.size() > limit) {
             history = new ArrayList<>(history.subList(0, limit));
         }
         saveScanHistory(history);
+    }
+
+    public boolean deleteScanRecord(long timestamp) {
+        List<ScanRecord> history = getScanHistory();
+        boolean removed = false;
+        for (int i = 0; i < history.size(); i++) {
+            if (history.get(i).getTimestamp() == timestamp) {
+                history.remove(i);
+                removed = true;
+                break;
+            }
+        }
+        if (removed) {
+            saveScanHistory(history);
+        }
+        return removed;
+    }
+
+    public void clearScanHistory() {
+        saveScanHistory(new ArrayList<>());
     }
 
     public List<ScanRecord> getScanHistory() {
@@ -107,7 +131,8 @@ public class PreferencesManager {
         if (json == null) return new ArrayList<>();
         Type listType = new TypeToken<List<ScanRecord>>() {
         }.getType();
-        return gson.fromJson(json, listType);
+        List<ScanRecord> history = gson.fromJson(json, listType);
+        return history != null ? history : new ArrayList<>();
     }
 
     private void saveScanHistory(List<ScanRecord> history) {

@@ -29,18 +29,29 @@ import androidx.recyclerview.widget.SimpleItemAnimator;
 
 import com.av19.netanalyzer.R;
 import com.av19.netanalyzer.data.DeviceInfo;
+import com.av19.netanalyzer.data.ScanRecord;
 import com.av19.netanalyzer.data.ScanState;
+import com.av19.netanalyzer.ui.home.ScanHistoryAdapter;
 import com.av19.netanalyzer.viewmodel.ScanViewModel;
 
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 
 public class DevicesFragment extends Fragment {
 
     private ScanViewModel viewModel;
     private RecyclerView recyclerView;
     private TextView emptyView;
+    private LinearLayout historyBannerContainer;
+    private ImageView historyBannerIcon;
+    private TextView historyBannerTitle;
+    private TextView historyBannerSubtitle;
+    private TextView historyBannerActionPill;
+    private ImageView historyBannerCloseButton;
     private LinearLayout searchControlsContainer;
     private LinearLayout searchBarContainer;
     private ImageView searchIcon;
@@ -61,6 +72,10 @@ public class DevicesFragment extends Fragment {
     private List<DeviceFilter.QuickFilter> renderedFilters = Collections.emptyList();
     private DeviceFilter.QuickFilter activeQuickFilter = DeviceFilter.QuickFilter.ALL;
     private String currentQuery = "";
+    @Nullable
+    private ScanState latestLiveState;
+    @Nullable
+    private ScanRecord selectedHistoryRecord;
 
     public DevicesFragment() {
         super(R.layout.fragment_devices);
@@ -75,6 +90,12 @@ public class DevicesFragment extends Fragment {
 
         recyclerView = view.findViewById(R.id.recyclerViewDevices);
         emptyView = view.findViewById(R.id.emptyView);
+        historyBannerContainer = view.findViewById(R.id.historyBannerContainer);
+        historyBannerIcon = view.findViewById(R.id.historyBannerIcon);
+        historyBannerTitle = view.findViewById(R.id.historyBannerTitle);
+        historyBannerSubtitle = view.findViewById(R.id.historyBannerSubtitle);
+        historyBannerActionPill = view.findViewById(R.id.historyBannerActionPill);
+        historyBannerCloseButton = view.findViewById(R.id.historyBannerCloseButton);
         searchControlsContainer = view.findViewById(R.id.searchControlsContainer);
         searchBarContainer = view.findViewById(R.id.searchBarContainer);
         searchIcon = view.findViewById(R.id.searchIcon);
@@ -108,9 +129,44 @@ public class DevicesFragment extends Fragment {
         });
 
         setupSearchControls(ctx);
+        setupHistoryBanner(ctx);
 
         viewModel = new ViewModelProvider(requireActivity()).get(ScanViewModel.class);
-        viewModel.getScanState().observe(getViewLifecycleOwner(), this::updateDevicesList);
+        viewModel.getScanState().observe(getViewLifecycleOwner(), state -> {
+            latestLiveState = state;
+            renderDevicesState();
+        });
+        viewModel.getSelectedHistoryScan().observe(getViewLifecycleOwner(), record -> {
+            selectedHistoryRecord = record;
+            renderDevicesState();
+        });
+    }
+
+    private void setupHistoryBanner(@NonNull Context ctx) {
+        float density = ctx.getResources().getDisplayMetrics().density;
+        int strokePx = Math.max(1, Math.round(density));
+        int accentColor = isLightTheme ? 0xFF6200EE : 0xFF03DAC5;
+
+        GradientDrawable bannerBg = new GradientDrawable();
+        bannerBg.setCornerRadius(12f * density);
+        bannerBg.setColor(isLightTheme ? 0x126200EE : 0x1A03DAC5);
+        bannerBg.setStroke(strokePx, isLightTheme ? 0x556200EE : 0x6603DAC5);
+        historyBannerContainer.setBackground(bannerBg);
+        historyBannerIcon.setColorFilter(accentColor);
+
+        GradientDrawable pillBg = new GradientDrawable();
+        pillBg.setCornerRadius(999f * density);
+        pillBg.setColor(isLightTheme ? 0x1F6200EE : 0x2903DAC5);
+        pillBg.setStroke(strokePx, isLightTheme ? 0x886200EE : 0xAA03DAC5);
+        historyBannerActionPill.setBackground(pillBg);
+        historyBannerActionPill.setTextColor(accentColor);
+
+        View.OnClickListener clearHistorySelection = v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            viewModel.clearSelectedHistoryScan();
+        };
+        historyBannerActionPill.setOnClickListener(clearHistorySelection);
+        historyBannerCloseButton.setOnClickListener(clearHistorySelection);
     }
 
     private void setupSearchControls(@NonNull Context ctx) {
@@ -380,21 +436,59 @@ public class DevicesFragment extends Fragment {
         layoutManager.startSmoothScroll(scroller);
     }
 
-    private void updateDevicesList(ScanState state) {
-        allDevices = (state != null && state.getDevices() != null)
-                ? new ArrayList<>(state.getDevices())
-                : new ArrayList<>();
+    private void renderDevicesState() {
+        if (!isAdded()) return;
+        Context ctx = requireContext();
+
+        if (selectedHistoryRecord != null) {
+            historyBannerContainer.setVisibility(View.VISIBLE);
+            String dateStr = new SimpleDateFormat(ctx.getString(R.string.date_format), Locale.getDefault())
+                    .format(new Date(selectedHistoryRecord.getTimestamp()));
+            historyBannerTitle.setText(ctx.getString(R.string.devices_history_banner_title, dateStr));
+
+            String metadata = ScanHistoryAdapter.buildRecordMetadata(ctx, selectedHistoryRecord);
+            if (metadata != null) {
+                historyBannerSubtitle.setText(metadata);
+                historyBannerSubtitle.setVisibility(View.VISIBLE);
+            } else {
+                historyBannerSubtitle.setVisibility(View.GONE);
+            }
+
+            boolean isLiveScanning = latestLiveState != null && latestLiveState.getStatus() == ScanState.Status.SCANNING;
+            boolean hasLiveDevices = latestLiveState != null && latestLiveState.getDevices() != null
+                    && !latestLiveState.getDevices().isEmpty();
+            if (isLiveScanning) {
+                historyBannerActionPill.setText(R.string.devices_history_banner_view_live);
+                historyBannerActionPill.setVisibility(View.VISIBLE);
+                historyBannerCloseButton.setVisibility(View.GONE);
+            } else if (hasLiveDevices) {
+                historyBannerActionPill.setText(R.string.devices_history_banner_view_latest);
+                historyBannerActionPill.setVisibility(View.VISIBLE);
+                historyBannerCloseButton.setVisibility(View.GONE);
+            } else {
+                historyBannerActionPill.setVisibility(View.GONE);
+                historyBannerCloseButton.setVisibility(View.VISIBLE);
+            }
+
+            List<DeviceInfo> histDevices = selectedHistoryRecord.getDevices();
+            allDevices = histDevices != null ? new ArrayList<>(histDevices) : new ArrayList<>();
+        } else {
+            historyBannerContainer.setVisibility(View.GONE);
+            allDevices = (latestLiveState != null && latestLiveState.getDevices() != null)
+                    ? new ArrayList<>(latestLiveState.getDevices())
+                    : new ArrayList<>();
+        }
 
         if (allDevices.isEmpty()) {
             searchControlsContainer.setVisibility(View.GONE);
             emptyFilterView.setVisibility(View.GONE);
             recyclerView.setVisibility(View.GONE);
+            emptyView.setText(selectedHistoryRecord != null ? R.string.devices_history_empty : R.string.empty_devices);
             emptyView.setVisibility(View.VISIBLE);
             renderedFilters = Collections.emptyList();
             return;
         }
 
-        Context ctx = requireContext();
         searchControlsContainer.setVisibility(View.VISIBLE);
         emptyView.setVisibility(View.GONE);
 

@@ -359,7 +359,7 @@
     <string name="pro_feature_export_title">Export, import &amp; JSON copy</string>
     <string name="pro_feature_export_desc">Save, share, and restore scan history, advanced profiles, and clipboard JSON reports.</string>
     <string name="pro_feature_history_title">Full scan history</string>
-    <string name="pro_feature_history_desc">Keep up to 20 previous scans locally instead of only the latest one.</string>
+    <string name="pro_feature_history_desc">Keep, browse, and reload up to 20 previous scans locally instead of only the latest one.</string>
     <string name="pro_feature_amoled_title">AMOLED pure black theme</string>
     <string name="pro_feature_amoled_desc">True black interface tailored for OLED displays and low-light environments.</string>
 
@@ -384,4 +384,34 @@
     <string name="port_details_probe_locked_ssh">Unlock live SSH authentication method detection and host key inspection with NetAnalyzer Pro.</string>
     <string name="port_details_probe_locked_telnet">Unlock interactive Telnet banner probing and command checks with NetAnalyzer Pro.</string>
     <string name="port_details_unlock_pro">Unlock with Pro</string>
+
+    <!-- Scan History -->
+    <string name="history_more_label">HISTORY</string>
+    <string name="history_more_label_count">HISTORY (%1$d/%2$d)</string>
+    <string name="scan_history_title">Scan history</string>
+    <string name="scan_history_count_subtitle">%1$d / %2$d saved</string>
+    <string name="history_live_scan_title">SCAN IN PROGRESS</string>
+    <string name="history_badge_loaded">LOADED</string>
+    <string name="history_badge_live">LIVE</string>
+    <string name="history_ports_level_format">Top %1$s ports</string>
+    <string name="history_loaded_snackbar">Scan from %1$s loaded in Devices</string>
+    <string name="history_live_loaded_snackbar">Showing live scan in Devices</string>
+    <string name="history_record_copied">Scan JSON copied to clipboard</string>
+    <string name="history_copy_json_desc">Copy JSON</string>
+    <string name="history_delete_desc">Delete scan</string>
+    <string name="history_clear_all_desc">Clear history</string>
+    <string name="history_delete_dialog_title">Delete scan?</string>
+    <string name="history_delete_dialog_message">This will permanently remove the scan from %1$s from local history.</string>
+    <string name="history_clear_all_dialog_title">Clear scan history?</string>
+    <string name="history_clear_all_dialog_message">This will permanently remove all %1$d saved scans.</string>
+    <string name="history_delete_confirm">Delete</string>
+    <string name="history_clear_all_confirm">Clear all</string>
+    <string name="history_record_deleted">Scan removed from history</string>
+    <string name="history_cleared_snackbar">Scan history cleared</string>
+    <string name="history_empty_state">No saved scans yet.\nRun a network scan from Home to build your history.</string>
+    <string name="devices_history_banner_title">History · %1$s</string>
+    <string name="devices_history_banner_view_live">View live</string>
+    <string name="devices_history_banner_view_latest">View latest</string>
+    <string name="devices_history_banner_close">Close historical scan</string>
+    <string name="devices_history_empty">This historical scan did not record any devices.</string>
 </resources>

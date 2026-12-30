@@ -1,10 +1,14 @@
 package com.av19.netanalyzer.repository;
 
+import android.os.Looper;
+
+import androidx.annotation.Nullable;
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
 
 import com.av19.netanalyzer.data.DeviceInfo;
 import com.av19.netanalyzer.data.NetworkInfo;
+import com.av19.netanalyzer.data.ScanRecord;
 import com.av19.netanalyzer.data.ScanState;
 
 import java.util.List;
@@ -13,6 +17,8 @@ import java.util.Map;
 public class ScanRepository {
     private static volatile ScanRepository instance;
     private final MutableLiveData<ScanState> state = new MutableLiveData<>(ScanState.idle());
+    private final MutableLiveData<ScanRecord> selectedHistoryScan = new MutableLiveData<>(null);
+    private volatile long liveScanStartTime = 0L;
 
     private ScanRepository() {
     }
@@ -30,6 +36,35 @@ public class ScanRepository {
 
     public LiveData<ScanState> getScanState() {
         return state;
+    }
+
+    public LiveData<ScanRecord> getSelectedHistoryScan() {
+        return selectedHistoryScan;
+    }
+
+    @Nullable
+    public ScanRecord getSelectedHistoryScanValue() {
+        return selectedHistoryScan.getValue();
+    }
+
+    public void selectHistoryScan(@Nullable ScanRecord record) {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            selectedHistoryScan.setValue(record);
+        } else {
+            selectedHistoryScan.postValue(record);
+        }
+    }
+
+    public void clearSelectedHistoryScan() {
+        selectHistoryScan(null);
+    }
+
+    public long getLiveScanStartTime() {
+        return liveScanStartTime;
+    }
+
+    public void setLiveScanStartTime(long startTime) {
+        this.liveScanStartTime = startTime;
     }
 
     // Called by ScanService to update state
@@ -63,6 +98,13 @@ public class ScanRepository {
 
     // Método para cargar dispositivos desde un historial importado
     public void loadDevicesFromHistory(List<DeviceInfo> devices, NetworkInfo networkInfo) {
-        updateState(ScanState.completed(devices, networkInfo));
+        NetworkInfo effectiveNetworkInfo = networkInfo;
+        if (effectiveNetworkInfo == null) {
+            ScanState current = state.getValue();
+            if (current != null) {
+                effectiveNetworkInfo = current.getNetworkInfo();
+            }
+        }
+        updateState(ScanState.completed(devices, effectiveNetworkInfo));
     }
 }

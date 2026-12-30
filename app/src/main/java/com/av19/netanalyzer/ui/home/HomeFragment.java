@@ -28,6 +28,7 @@ import android.view.animation.DecelerateInterpolator;
 import android.view.animation.OvershootInterpolator;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageButton;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -54,7 +55,6 @@ import com.av19.netanalyzer.utils.PreferencesManager;
 import com.av19.netanalyzer.utils.SnackbarUtils;
 import com.av19.netanalyzer.viewmodel.ScanViewModel;
 import com.google.android.material.button.MaterialButton;
-import com.google.android.material.card.MaterialCardView;
 import com.google.gson.GsonBuilder;
 
 import java.text.SimpleDateFormat;
@@ -93,8 +93,13 @@ public class HomeFragment extends Fragment implements ImportConfigDialogFragment
     private TextView tvDevicesCount;
     private TextView tvTimeElapsed;
     private TextView tvHistoryTime;
+    private ImageView ivHistoryLock;
+    private TextView tvHistoryMoreText;
+    private TextView tvHistoryProBadge;
+    private ImageView ivHistoryMoreArrow;
     private TextView tvProBadge;
     private ProManager proManager;
+    private boolean isProActive = false;
     private Handler timerHandler;
     private Runnable timerRunnable;
     private boolean timerRunning = false;
@@ -130,9 +135,15 @@ public class HomeFragment extends Fragment implements ImportConfigDialogFragment
         tvDevicesCount = view.findViewById(R.id.tv_devices_count);
         tvTimeElapsed = view.findViewById(R.id.tv_time_elapsed);
         tvHistoryTime = view.findViewById(R.id.tv_history_time);
+        ivHistoryLock = view.findViewById(R.id.iv_history_lock);
+        tvHistoryMoreText = view.findViewById(R.id.tv_history_more_text);
+        tvHistoryProBadge = view.findViewById(R.id.tv_history_pro_badge);
+        ivHistoryMoreArrow = view.findViewById(R.id.iv_history_more_arrow);
         tvProBadge = view.findViewById(R.id.tv_pro_badge);
         proManager = ProManager.getInstance(requireContext());
+        isProActive = proManager.isPro();
         styleProBadge(tvProBadge);
+        styleProBadge(tvHistoryProBadge);
         tvProBadge.setOnClickListener(v ->
                 startActivity(ProUpgradeActivity.createIntent(requireContext(), null)));
 
@@ -155,11 +166,13 @@ public class HomeFragment extends Fragment implements ImportConfigDialogFragment
             tvTimeElapsed.setText("0 s");
         }
 
-        // Copiar último escaneo al portapapeles al pulsar la tarjeta de historial
-        MaterialCardView cardHistory = view.findViewById(R.id.card_history);
-        cardHistory.setOnClickListener(v -> {
-            if (!requirePro(ProFeature.EXPORT_IMPORT)) return;
-            copyLastScanToClipboard();
+        // Copiar último escaneo al portapapeles (disponible en Free y Pro)
+        view.findViewById(R.id.history_summary_container).setOnClickListener(v -> copyLastScanToClipboard());
+
+        // Abrir historial de escaneos (solo Pro)
+        view.findViewById(R.id.history_more).setOnClickListener(v -> {
+            if (!requirePro(ProFeature.FULL_HISTORY)) return;
+            startActivity(new Intent(requireContext(), ScanHistoryActivity.class));
         });
 
         // Botones de importar/exportar historial
@@ -175,12 +188,14 @@ public class HomeFragment extends Fragment implements ImportConfigDialogFragment
             exportScanHistory();
         });
 
+        updateHistoryFooterUi();
         proManager.getIsPro().observe(getViewLifecycleOwner(), isPro -> {
-            boolean pro = Boolean.TRUE.equals(isPro);
-            tvProBadge.setVisibility(pro ? View.VISIBLE : View.GONE);
-            float actionAlpha = pro ? 1.0f : 0.62f;
+            isProActive = Boolean.TRUE.equals(isPro);
+            tvProBadge.setVisibility(isProActive ? View.VISIBLE : View.GONE);
+            float actionAlpha = isProActive ? 1.0f : 0.62f;
             btnImportHistory.setAlpha(actionAlpha);
             btnExportHistory.setAlpha(actionAlpha);
+            updateHistoryFooterUi();
         });
 
         btnScan.setOnClickListener(v -> {
@@ -255,14 +270,38 @@ public class HomeFragment extends Fragment implements ImportConfigDialogFragment
         }
 
         ScanRecord last = history.get(0);
-        // Serializar el ScanRecord a JSON con formato legible
         String json = new GsonBuilder().setPrettyPrinting().create().toJson(last);
 
         ClipboardManager clipboard = (ClipboardManager) requireContext().getSystemService(Context.CLIPBOARD_SERVICE);
-        ClipData clip = ClipData.newPlainText("scan_record", json);
-        clipboard.setPrimaryClip(clip);
+        if (clipboard != null) {
+            ClipData clip = ClipData.newPlainText("scan_record", json);
+            clipboard.setPrimaryClip(clip);
+            SnackbarUtils.showSuccess(requireView(), requireContext(), getString(R.string.history_copied_to_clipboard));
+        }
+    }
 
-        SnackbarUtils.showSuccess(requireView(), requireContext(), getString(R.string.history_copied_to_clipboard));
+    private void updateHistoryFooterUi() {
+        if (!isAdded() || tvHistoryMoreText == null) return;
+        if (isProActive) {
+            ivHistoryLock.setVisibility(View.GONE);
+            tvHistoryProBadge.setVisibility(View.GONE);
+            tvHistoryMoreText.setAlpha(1.0f);
+            ivHistoryMoreArrow.setAlpha(1.0f);
+            PreferencesManager pm = new PreferencesManager(requireContext());
+            int count = pm.getScanHistory().size();
+            if (count > 0) {
+                tvHistoryMoreText.setText(getString(R.string.history_more_label_count, count, ProManager.PRO_MAX_HISTORY));
+            } else {
+                tvHistoryMoreText.setText(R.string.history_more_label);
+            }
+        } else {
+            ivHistoryLock.setVisibility(View.VISIBLE);
+            tvHistoryProBadge.setVisibility(View.VISIBLE);
+            tvHistoryMoreText.setText(R.string.history_more_label);
+            ivHistoryLock.setAlpha(0.85f);
+            tvHistoryMoreText.setAlpha(0.85f);
+            ivHistoryMoreArrow.setAlpha(0.85f);
+        }
     }
 
     private void updateUi(ScanState state) {
@@ -535,6 +574,7 @@ public class HomeFragment extends Fragment implements ImportConfigDialogFragment
     }
 
     private void startScan() {
+        viewModel.clearSelectedHistoryScan();
         PreferencesManager pm = new PreferencesManager(requireContext());
         Intent intent = new Intent(requireContext(), ScanService.class);
         intent.putExtra("SCAN_LEVEL", pm.getScanLevel());
@@ -661,6 +701,15 @@ public class HomeFragment extends Fragment implements ImportConfigDialogFragment
     }
 
     @Override
+    public void onResume() {
+        super.onResume();
+        if (!isScanning) {
+            loadLastScanSummary();
+        }
+        updateHistoryFooterUi();
+    }
+
+    @Override
     public void onDestroyView() {
         super.onDestroyView();
         stopTimer();
@@ -758,6 +807,7 @@ public class HomeFragment extends Fragment implements ImportConfigDialogFragment
             tvDevicesCount.setText("0");
             tvTimeElapsed.setText("0 s");
         }
+        updateHistoryFooterUi();
     }
 
     private void exportScanHistory() {
@@ -778,29 +828,25 @@ public class HomeFragment extends Fragment implements ImportConfigDialogFragment
     @Override
     public void onImportSuccess() {
         loadLastScanSummary();
-        // Recargar el último del historial
         PreferencesManager pm = new PreferencesManager(requireContext());
         List<ScanRecord> history = pm.getScanHistory();
         if (!history.isEmpty()) {
             ScanRecord last = history.get(0);
-            ScanRepository.getInstance().loadDevicesFromHistory(last.getDevices(), null);
+            ScanRepository.getInstance().selectHistoryScan(last);
         }
     }
 
     @Override
     public void onImportSuccess(ScanRecord importedRecord) {
         loadLastScanSummary();
-        // Cargar los dispositivos del registro importado en el repositorio
-        // Nota: ScanRecord no almacena NetworkInfo, así que pasamos null
         if (importedRecord != null && importedRecord.getDevices() != null) {
-            ScanRepository.getInstance().loadDevicesFromHistory(importedRecord.getDevices(), null);
+            ScanRepository.getInstance().selectHistoryScan(importedRecord);
         } else {
-            // Si no hay registro importado, recargar el último del historial
             PreferencesManager pm = new PreferencesManager(requireContext());
             List<ScanRecord> history = pm.getScanHistory();
             if (!history.isEmpty()) {
                 ScanRecord last = history.get(0);
-                ScanRepository.getInstance().loadDevicesFromHistory(last.getDevices(), null);
+                ScanRepository.getInstance().selectHistoryScan(last);
             }
         }
     }

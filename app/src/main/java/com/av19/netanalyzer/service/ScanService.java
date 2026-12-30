@@ -32,6 +32,7 @@ import com.av19.netanalyzer.billing.ProManager;
 import com.av19.netanalyzer.data.DeviceInfo;
 import com.av19.netanalyzer.data.ListDeviceInfo;
 import com.av19.netanalyzer.data.NetworkInfo;
+import com.av19.netanalyzer.data.ScanRecord;
 import com.av19.netanalyzer.data.ScanState;
 import com.av19.netanalyzer.discovery.ARPDiscovery;
 import com.av19.netanalyzer.discovery.DiscoveryMethod;
@@ -95,6 +96,7 @@ public class ScanService extends Service {
         if ("STOP_SCAN".equals(intent.getAction())) {
             cancelScan();
             mainHandler.removeCallbacksAndMessages(null);
+            repository.setLiveScanStartTime(0L);
             stopForegroundCompat();
             repository.reset();
             stopSelf();
@@ -107,6 +109,7 @@ public class ScanService extends Service {
         int[] ports = NetUtils.loadPortsFromAssets(this, "top" + scanLevel + ".txt");
 
         this.scanStartTime = System.currentTimeMillis();
+        repository.setLiveScanStartTime(this.scanStartTime);
         this.lastNotifiedPhase = ScanState.Phase.DISCOVERY;
         this.lastDiscoveryPercent = 0;
         this.discoveryProgressReceived = false;
@@ -118,12 +121,12 @@ public class ScanService extends Service {
                 initialNotification,
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ? ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC : 0
         );
-        startScan(scanMethod, ports);
+        startScan(scanMethod, scanLevel, ports);
 
         return START_NOT_STICKY;
     }
 
-    private void startScan(String scanMethod, int[] ports) {
+    private void startScan(String scanMethod, String scanLevel, int[] ports) {
         cancelScan();
         mainHandler.removeCallbacksAndMessages(null);
         discoveredDevices.clear();
@@ -134,6 +137,7 @@ public class ScanService extends Service {
         NetworkInfo networkInfo = collectNetworkInfo();
         if (networkInfo == null) {
             if (!scanToken.isCancelled() && scanToken == this.cancellationToken) {
+                repository.setLiveScanStartTime(0L);
                 repository.setError(getString(R.string.scan_network_info_error), ScanState.Phase.DISCOVERY, "Network Analysis");
             }
             stopForegroundCompat();
@@ -286,9 +290,23 @@ public class ScanService extends Service {
 
                 PreferencesManager pm = new PreferencesManager(getApplicationContext());
                 int maxHistory = ProManager.getInstance(getApplicationContext()).getMaxHistoryCount();
-                pm.addScanRecord(System.currentTimeMillis(), duration, deviceCount, devices, maxHistory);
+                String networkCidr = (networkInfo.getNetworkAddress() != null)
+                        ? (networkInfo.getNetworkAddress() + "/" + networkInfo.getPrefix())
+                        : null;
+                ScanRecord record = new ScanRecord(
+                        System.currentTimeMillis(),
+                        duration,
+                        deviceCount,
+                        devices,
+                        networkInfo.getSsid(),
+                        networkCidr,
+                        networkInfo.getConnectionType(),
+                        scanLevel
+                );
+                pm.addScanRecord(record, maxHistory);
 
                 // Notificar a la UI (repositorio)
+                repository.setLiveScanStartTime(0L);
                 repository.setCompleted(devices, networkInfo);
                 stopForegroundCompat();
                 stopSelf();
@@ -299,6 +317,7 @@ public class ScanService extends Service {
                 if (scanToken != cancellationToken) {
                     return;
                 }
+                repository.setLiveScanStartTime(0L);
                 stopForegroundCompat();
                 stopSelf();
             }
@@ -312,6 +331,7 @@ public class ScanService extends Service {
                     || !PermissionManager.isLanSendPermitted(networkInfo.getGateway())) {
                 Log.w(TAG, "Local network access blocked by system (AppOps/EPERM)");
                 if (!scanToken.isCancelled() && scanToken == cancellationToken) {
+                    repository.setLiveScanStartTime(0L);
                     repository.setError(
                             getString(R.string.scan_local_network_blocked_error),
                             ScanState.Phase.DISCOVERY,
@@ -541,6 +561,7 @@ public class ScanService extends Service {
     public void onTimeout(int startId, int fgsType) {
         cancelScan();
         mainHandler.removeCallbacksAndMessages(null);
+        repository.setLiveScanStartTime(0L);
         stopForegroundCompat();
         repository.reset();
         stopSelf(startId);
