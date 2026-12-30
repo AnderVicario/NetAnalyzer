@@ -15,8 +15,6 @@ import android.view.HapticFeedbackConstants;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.Window;
-import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
@@ -40,6 +38,7 @@ import com.av19.netanalyzer.probe.PortProbeResult;
 import com.av19.netanalyzer.probe.SshAuthMethodsProbe;
 import com.av19.netanalyzer.probe.TelnetProbe;
 import com.av19.netanalyzer.ui.settings.ProUpgradeActivity;
+import com.av19.netanalyzer.utils.BottomSheetUtils;
 import com.av19.netanalyzer.utils.NetUtils;
 import com.av19.netanalyzer.utils.SnackbarUtils;
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment;
@@ -134,13 +133,7 @@ public class PortDetailsBottomSheet extends BottomSheetDialogFragment {
     @Override
     public void onStart() {
         super.onStart();
-        if (getDialog() != null && getDialog().getWindow() != null) {
-            Window window = getDialog().getWindow();
-            window.setFlags(
-                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
-            );
-        }
+        BottomSheetUtils.configureFullWidth(this);
     }
 
     @Nullable
@@ -156,6 +149,7 @@ public class PortDetailsBottomSheet extends BottomSheetDialogFragment {
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
+        BottomSheetUtils.applyResponsiveContentPadding(view);
         rootView = view;
         Context ctx = requireContext();
         isLightTheme = detectLightTheme(ctx);
@@ -171,7 +165,6 @@ public class PortDetailsBottomSheet extends BottomSheetDialogFragment {
 
         TextView titleView = view.findViewById(R.id.portDetailsTitle);
         TextView subtitleView = view.findViewById(R.id.portDetailsSubtitle);
-        ImageButton closeButton = view.findViewById(R.id.portDetailsCloseButton);
         TextView descriptionView = view.findViewById(R.id.portDetailsDescription);
         browserContainer = view.findViewById(R.id.portDetailsBrowserContainer);
         LinearLayout browserLinkArea = view.findViewById(R.id.portDetailsBrowserLinkArea);
@@ -232,8 +225,6 @@ public class PortDetailsBottomSheet extends BottomSheetDialogFragment {
         } else {
             subtitleView.setText(endpoint);
         }
-
-        closeButton.setOnClickListener(v -> dismiss());
 
         // Descriptions from assets/top1000.txt (4th field, split on '|')
         List<String> descriptions = NetUtils.getPortDescriptions(ctx, "top1000.txt", port);

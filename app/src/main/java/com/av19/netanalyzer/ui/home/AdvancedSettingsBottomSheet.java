@@ -6,8 +6,6 @@ import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.Window;
-import android.view.WindowManager;
 import android.widget.EditText;
 import android.widget.ImageButton;
 
@@ -22,6 +20,7 @@ import com.av19.netanalyzer.R;
 import com.av19.netanalyzer.billing.ProFeature;
 import com.av19.netanalyzer.billing.ProManager;
 import com.av19.netanalyzer.ui.settings.ProUpgradeActivity;
+import com.av19.netanalyzer.utils.BottomSheetUtils;
 import com.av19.netanalyzer.utils.PreferencesManager;
 import com.av19.netanalyzer.utils.SnackbarUtils;
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment;
@@ -57,11 +56,7 @@ public class AdvancedSettingsBottomSheet extends BottomSheetDialogFragment
     @Override
     public void onStart() {
         super.onStart();
-        if (getDialog() != null && getDialog().getWindow() != null) {
-            Window window = getDialog().getWindow();
-            window.setFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
-        }
+        BottomSheetUtils.configureFullWidth(this);
     }
 
     @Nullable
@@ -69,6 +64,7 @@ public class AdvancedSettingsBottomSheet extends BottomSheetDialogFragment
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
                              @Nullable Bundle savedInstanceState) {
         View v = inflater.inflate(R.layout.layout_advanced_settings, container, false);
+        BottomSheetUtils.applyResponsiveContentPadding(v);
 
         ViewCompat.setOnApplyWindowInsetsListener(v, (view, windowInsets) -> {
             Insets systemBars = windowInsets.getInsets(WindowInsetsCompat.Type.navigationBars());

@@ -56,16 +56,6 @@
                 android:textColor="?attr/colorOnSurface"
                 android:textSize="13sp" />
         </LinearLayout>
-
-        <ImageButton
-            android:id="@+id/portDetailsCloseButton"
-            android:layout_width="36dp"
-            android:layout_height="36dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="@string/port_details_close"
-            android:padding="6dp"
-            app:srcCompat="@drawable/ic_close"
-            app:tint="?attr/colorOnSurface" />
     </LinearLayout>
 
     <androidx.core.widget.NestedScrollView
